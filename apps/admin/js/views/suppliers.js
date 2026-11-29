@@ -92,6 +92,22 @@ export async function renderSuppliers(ctx) {
           h('button.btn.sm', { onclick: () => showOffers(s.code, false) }, 'Browse catalog'),
           h('button.btn.sm', { onclick: () => showOffers(s.code, true) }, 'Unmatched'),
           ctx.can('catalog.write') ? h('button.btn.sm', { onclick: () => openImport(ctx, s.code) }, 'Import CSV/TSV') : null,
+          ctx.can('catalog.write') && s.health && s.health.status === 'connected' && (s.methods || []).includes('api') ? h('button.btn.sm.primary', {
+            onclick: async (ev) => {
+              const btn = ev.currentTarget;
+              btn.disabled = true;
+              try {
+                const res = await ctx.api.syncSupplierApi(s.code, { stream: 'full_catalog' });
+                if (res && res.jobId) {
+                  const job = await watchJob(ctx.api, res.jobId);
+                  if (job.status !== 'succeeded') throw new Error(job.last_error || 'Sync failed');
+                  const r = job.result || {};
+                  toast(s.code + ' sync: ' + (r.upserted || 0).toLocaleString('en-US') + ' offers · ' + (r.autoMatched || 0) + ' auto-matched · ' + (r.review || 0) + ' review · ' + (r.unmatched || 0) + ' unmatched.', 'ok');
+                }
+                ctx.navigate('#/suppliers?r=' + Date.now());
+              } catch (err) { toast(err.message || String(err), 'bad'); btn.disabled = false; }
+            },
+          }, 'Sync API') : null,
           ctx.can('catalog.write') && s.unmatched > 0 ? h('button.btn.sm.primary', {
             onclick: async () => {
               const ok = await confirmDialog({

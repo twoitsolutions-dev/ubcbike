@@ -127,6 +127,7 @@ export function createHttpDriver() {
     importFeed: (code, body) => req('POST', '/api/suppliers/' + encodeURIComponent(code) + '/import', body),
     importFeedChunk: (code, body) => req('POST', '/api/suppliers/' + encodeURIComponent(code) + '/import-chunk', body),
     promoteSupplierOffers: (code, body) => req('POST', '/api/suppliers/' + encodeURIComponent(code) + '/promote', body || {}),
+    syncSupplierApi: (code, body) => req('POST', '/api/suppliers/' + encodeURIComponent(code) + '/sync', body || {}),
     matchReviews: (q) => req('GET', '/api/match-reviews' + qs(q)),
     resolveReview: (id, decision) => req('POST', '/api/match-reviews/' + id + '/resolve', { decision }),
     pipelineStatus: () => req('GET', '/api/pipeline/status'),

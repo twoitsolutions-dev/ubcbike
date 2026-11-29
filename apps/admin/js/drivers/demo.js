@@ -906,6 +906,10 @@ export function createDemoDriver() {
       save();
       return stats;
     },
+    async syncSupplierApi(code) {
+      can('catalog.write');
+      return startJob('supplier.sync_api', { supplierCode: code }, async () => ({ upserted: 0, autoMatched: 0, review: 0, unmatched: 0 }));
+    },
     async promoteSupplierOffers(code) {
       can('catalog.write');
       const job = startJob('supplier.promote_catalog', { supplierCode: code }, async () => {

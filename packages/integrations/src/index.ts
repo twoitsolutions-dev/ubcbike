@@ -6,3 +6,4 @@ export * from './lightspeed-r/client.js';
 export * from './suppliers/csv.js';
 export * from './suppliers/connectors.js';
 export * from './suppliers/hlc.js';
+export * from './suppliers/jbi.js';

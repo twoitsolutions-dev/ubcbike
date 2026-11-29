@@ -131,15 +131,18 @@ export function liveQbp(env: Record<string, string | undefined>) {
 }
 
 export function liveJbi(env: Record<string, string | undefined>) {
-  return new LiveSupplierConnector({
-    code: 'JBI', system: 'jbi', methods: ['catalog_feed', 'sftp', 'dealer_portal'],
+  return new JbiSupplierConnector({
+    apiKey: env.JBI_API_KEY,
+    accountNumber: env.JBI_ACCOUNT_NUMBER,
+    baseUrl: env.JBI_API_BASE_URL,
+    shipToId: env.JBI_SHIP_TO_ID,
     dealerAccountConfirmed: env.JBI_DEALER_AUTHORIZED !== 'false',
-    required: { JBI_ACCOUNT_NUMBER: env.JBI_ACCOUNT_NUMBER, JBI_FEED_URL: env.JBI_FEED_URL, JBI_FEED_CREDENTIAL: env.JBI_FEED_CREDENTIAL },
-    pendingVerification: ['Bind J&B Importers feed/SFTP column mapping from UBC dealer account', 'Confirm content licence terms'],
+    orderWritesEnabled: env.JBI_ORDER_WRITES_ENABLED === 'true',
   });
 }
 
 import { HlcSupplierConnector } from './hlc.js';
+import { JbiSupplierConnector } from './jbi.js';
 
 export function liveHlc(env: Record<string, string | undefined>) {
   return new HlcSupplierConnector({

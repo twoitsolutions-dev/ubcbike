@@ -92,7 +92,7 @@ export async function renderSuppliers(ctx) {
           h('button.btn.sm', { onclick: () => showOffers(s.code, false) }, 'Browse catalog'),
           h('button.btn.sm', { onclick: () => showOffers(s.code, true) }, 'Unmatched'),
           ctx.can('catalog.write') ? h('button.btn.sm', { onclick: () => openImport(ctx, s.code) }, 'Import CSV/TSV') : null,
-          ctx.can('catalog.write') && s.health && s.health.status === 'connected' && (s.methods || []).includes('api') ? h('button.btn.sm.primary', {
+          ctx.can('catalog.write') && s.health && s.health.status === 'connected' && ((s.methods || []).includes('api') || s.code === 'JBI') ? h('button.btn.sm.primary', {
             onclick: async (ev) => {
               const btn = ev.currentTarget;
               btn.disabled = true;

@@ -980,9 +980,9 @@ export async function syncSupplierApiJob(
   jobId?: number,
 ) {
   const code = input.supplierCode.toUpperCase();
-  const stream: SyncStream = input.stream ?? 'full_catalog';
   const connector = ctx.connectors.suppliers.get(code);
   if (!connector) throw notFound('Supplier connector');
+  const stream: SyncStream = !connector.capabilities.catalog ? 'availability' : (input.stream ?? 'full_catalog');
 
   if (stream === 'availability') {
     const existing = await ctx.pool.query<{ supplier_sku: string }>(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  detectDelimiter, HlcSupplierConnector, inferFeedMapping, LightspeedRClient, liveHlc, liveJbi, liveQbp, liveSpecialized, mapFeed,
+  detectDelimiter, HlcSupplierConnector, inferFeedMapping, JbiSupplierConnector, LightspeedRClient, liveHlc, liveJbi, liveQbp, liveSpecialized, mapFeed,
   mapLsItem, mapLsSpecialOrder, MockShopifyAdmin, MockSupplierConnector, normalizeCyclingCategory,
   NotConfiguredError, parseCsv, priceToCents, ShopifyAdminApi, ShopifyAdminClient, signShopifyWebhook,
   verifyShopifyWebhook, WritesDisabledError, lsOptionValues, lsMatrixBaseTitle,
@@ -438,6 +438,33 @@ describe('supplier feeds and connectors (QBP, JBI, Specialized)', () => {
       lines: [{ supplierSku: 'HLC-100', qty: 2, expectedCostCents: 5250 }],
     })).rejects.toBeInstanceOf(WritesDisabledError);
     expect(calls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('live JBI v3 connector verifies Token-key auth, sums warehouse stock, and blocks unapproved PO writes', async () => {
+    const mockFetch: typeof fetch = async (url, init) => {
+      const u = String(url);
+      expect((init?.headers as Record<string, string>)['Token-key']).toBe('jbi-token');
+      expect(u).toContain('/customer/v3/inventory/153');
+      return new Response(JSON.stringify([
+        { partNumber: '12345', warehouses: { FL: 4, NC: 2, NY: 0 } },
+      ]), { status: 200 });
+    };
+
+    const jbi = new JbiSupplierConnector({ apiKey: 'jbi-token', accountNumber: '153', fetchFn: mockFetch });
+    expect((await jbi.health()).status).toBe('connected');
+    expect(jbi.capabilities.catalog).toBe(false);
+
+    const quotes = await jbi.checkAvailability(['12345', '99999']);
+    expect(quotes).toHaveLength(2);
+    expect(quotes[0]?.qtyAvailable).toBe(6);
+    expect(quotes[1]?.qtyAvailable).toBe(0);
+
+    await expect(jbi.submitPurchaseOrder({
+      poNumber: 'PO-JBI-1',
+      idempotencyKey: 'k2',
+      shipTo: 'ubc_store',
+      lines: [{ supplierSku: '12345', qty: 1, expectedCostCents: 1000 }],
+    })).rejects.toBeInstanceOf(WritesDisabledError);
   });
 
   it('auto-detects TSV/semicolon/pipe feeds, infers vendor headers, normalizes cycling categories, and handles $0.00 MAP & 10+ stock', () => {

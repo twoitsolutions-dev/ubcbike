@@ -39,6 +39,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
   { code: 'QBP', name: 'Quality Bicycle Products', connector: 'qbp', methods: ['api', 'catalog_feed'], notes: 'UBC active dealer account — connector ready for QBP API token or scheduled CSV feed.' },
   { code: 'JBI', name: 'J&B Importers', connector: 'jbi', methods: ['catalog_feed', 'dealer_portal'], notes: 'UBC active dealer account — connector ready for JBI SFTP/CSV catalog feed and portal POs.' },
   { code: 'SPECIALIZED', name: 'Specialized Bicycle Components', connector: 'specialized', methods: ['dealer_portal', 'catalog_feed'], notes: 'UBC authorized dealer — complete bikes enforce in-store pickup (Click & Collect) and strict MAP.' },
+  { code: 'HLC', name: 'HLC (Hawley-Lambert Cycling)', connector: 'hlc', methods: ['api'], notes: 'UBC active dealer account — HLC REST API v4.1 (catalog, pricing, warehouse inventory, orders & tracking).' },
 ];
 
 interface CategoryDef {

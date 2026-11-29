@@ -1,6 +1,6 @@
 import type { IntegrationSystem } from '@ubc/shared';
 import {
-  LightspeedRClient, liveJbi, liveQbp, liveSpecialized, MockShopifyAdmin, MockSupplierConnector,
+  LightspeedRClient, liveHlc, liveJbi, liveQbp, liveSpecialized, MockShopifyAdmin, MockSupplierConnector,
   ShopifyAdminApi, ShopifyAdminClient, WritesDisabledError, type ConnectorHealth, type ShopifyAdminPort, type SupplierConnector,
 } from '@ubc/integrations';
 import type { Pool } from '@ubc/database';
@@ -102,6 +102,7 @@ export function createConnectors(cfg: AppConfig, pool: Pool): Connectors {
         ['QBP', new DemoDbSupplier('QBP', ['api', 'catalog_feed', 'sftp'], pool)],
         ['JBI', new DemoDbSupplier('JBI', ['catalog_feed', 'sftp', 'dealer_portal'], pool)],
         ['SPECIALIZED', new DemoDbSupplier('SPECIALIZED', ['catalog_feed', 'dealer_portal'], pool)],
+        ['HLC', new DemoDbSupplier('HLC', ['api'], pool)],
       ]),
       demoCalls,
     };
@@ -197,7 +198,7 @@ export function createConnectors(cfg: AppConfig, pool: Pool): Connectors {
       },
     },
     suppliers: new Map<string, SupplierConnector>([
-      ['QBP', liveQbp(e as never)], ['JBI', liveJbi(e as never)], ['SPECIALIZED', liveSpecialized(e as never)],
+      ['QBP', liveQbp(e as never)], ['JBI', liveJbi(e as never)], ['SPECIALIZED', liveSpecialized(e as never)], ['HLC', liveHlc(e as never)],
     ]),
     demoCalls,
   };

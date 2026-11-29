@@ -5,3 +5,4 @@ export * from './shopify/operations.js';
 export * from './lightspeed-r/client.js';
 export * from './suppliers/csv.js';
 export * from './suppliers/connectors.js';
+export * from './suppliers/hlc.js';

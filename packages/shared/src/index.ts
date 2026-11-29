@@ -238,7 +238,8 @@ export type IntegrationSystem =
   | 'lightspeed_r'
   | 'qbp'
   | 'jbi'
-  | 'specialized';
+  | 'specialized'
+  | 'hlc';
 
 export type IntegrationStatus = 'not_connected' | 'configured' | 'connected' | 'error' | 'demo_adapter';
 

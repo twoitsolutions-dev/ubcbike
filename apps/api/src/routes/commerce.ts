@@ -284,6 +284,24 @@ export function registerCommerceRoutes(app: FastifyInstance, ctx: AppContext) {
     return { jobId: job.id };
   });
 
+  app.post('/api/suppliers/:code/sync', { preHandler: requireAuth(ctx, 'catalog.write') }, async (req, reply) => {
+    const { code } = z.object({ code: z.string().max(50) }).parse(req.params);
+    const body = z.object({
+      stream: z.enum(['availability', 'costs', 'content', 'full_catalog']).default('full_catalog'),
+      maxPages: z.number().int().min(1).max(200).optional(),
+    }).parse(req.body ?? {});
+    const s = req.session!;
+    const job = await enqueue(ctx.pool, {
+      companyId: s.companyId,
+      type: 'supplier.sync_api',
+      payload: { ...body, supplierCode: code.toUpperCase() },
+      createdBy: s.userId,
+      maxAttempts: 2,
+    });
+    reply.code(202);
+    return { jobId: job.id };
+  });
+
   app.get('/api/match-reviews', { preHandler: requireAuth(ctx, 'catalog.read') }, async (req) => {
     const q = z.object({
       limit: z.coerce.number().int().min(1).max(250).default(100),

@@ -139,6 +139,18 @@ export function liveJbi(env: Record<string, string | undefined>) {
   });
 }
 
+import { HlcSupplierConnector } from './hlc.js';
+
+export function liveHlc(env: Record<string, string | undefined>) {
+  return new HlcSupplierConnector({
+    apiKey: env.HLC_API_KEY,
+    baseUrl: env.HLC_API_BASE_URL,
+    callerName: env.HLC_CALLER_NAME,
+    dealerAccountConfirmed: env.HLC_DEALER_AUTHORIZED !== 'false',
+    orderWritesEnabled: env.HLC_ORDER_WRITES_ENABLED === 'true',
+  });
+}
+
 export function liveSpecialized(env: Record<string, string | undefined>) {
   return new LiveSupplierConnector({
     code: 'SPECIALIZED', system: 'specialized', methods: ['catalog_feed', 'dealer_portal'],

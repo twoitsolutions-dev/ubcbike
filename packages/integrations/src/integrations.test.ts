@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  detectDelimiter, inferFeedMapping, LightspeedRClient, liveJbi, liveQbp, liveSpecialized, mapFeed,
+  detectDelimiter, HlcSupplierConnector, inferFeedMapping, LightspeedRClient, liveHlc, liveJbi, liveQbp, liveSpecialized, mapFeed,
   mapLsItem, mapLsSpecialOrder, MockShopifyAdmin, MockSupplierConnector, normalizeCyclingCategory,
   NotConfiguredError, parseCsv, priceToCents, ShopifyAdminApi, ShopifyAdminClient, signShopifyWebhook,
   verifyShopifyWebhook, WritesDisabledError, lsOptionValues, lsMatrixBaseTitle,
@@ -363,6 +363,81 @@ describe('supplier feeds and connectors (QBP, JBI, Specialized)', () => {
 
     expect((await liveJbi({}).health()).status).toBe('not_connected');
     expect((await liveSpecialized({}).health()).status).toBe('not_connected');
+    expect((await liveHlc({}).health()).status).toBe('not_connected');
+    await expect(liveHlc({}).checkAvailability(['SKU1'])).rejects.toBeInstanceOf(NotConfiguredError);
+  });
+
+  it('live HLC v4.1 connector parses catalog, lowest wholesale cost, MAP/MSRP, inventory, and blocks unapproved PO writes', async () => {
+    const calls: string[] = [];
+    const mockFetch: typeof fetch = async (url, init) => {
+      const u = String(url);
+      calls.push(u);
+      expect((init?.headers as Record<string, string>)?.Authorization).toBe('ApiKey test-key');
+      if (u.endsWith('/System/Echo')) {
+        return new Response(JSON.stringify('HLC API is running'), { status: 200 });
+      }
+      if (u.includes('/Catalog/Products/Inventory')) {
+        return new Response(JSON.stringify([{ VariantNo: 'HLC-100', TotalQtyAvailable: 14 }]), { status: 200 });
+      }
+      if (u.includes('/Catalog/Products')) {
+        return new Response(JSON.stringify([
+          {
+            ProductNo: 'P-1',
+            Name: 'Continental GP5000',
+            Brand: 'Continental',
+            Categories: [{ CategoryName: 'Tires', SubCategories: [{ CategoryName: 'Road' }] }],
+            Variants: [
+              {
+                VariantNo: 'HLC-100',
+                Description: '700x28 Black',
+                UPC: '4019238054408',
+                MFGPartNumber: '0101866',
+                CanBeFulFilled: true,
+                Prices: [
+                  { TypeId: 0, Amount: 58.0, QtyBreak: 1 },
+                  { TypeId: 1, Amount: 52.5, QtyBreak: 1 },
+                  { TypeId: 3, Amount: 79.99 },
+                  { TypeId: 4, Amount: 95.99 },
+                ],
+                Images: [{ Format: 'jpg', Url: 'https://cdn.hlc.bike/img.jpg' }],
+              },
+            ],
+          },
+        ]), { status: 200, headers: { 'X-Pagination': JSON.stringify({ HasNext: false }) } });
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const hlc = new HlcSupplierConnector({ apiKey: 'test-key', fetchFn: mockFetch });
+    expect((await hlc.health()).status).toBe('connected');
+
+    const cat = await hlc.fetchCatalog();
+    expect(cat.nextCursor).toBeNull();
+    expect(cat.records).toHaveLength(1);
+    expect(cat.records[0]).toMatchObject({
+      supplierSku: 'HLC-100',
+      brand: 'Continental',
+      mpn: '0101866',
+      upc: '4019238054408',
+      category: 'Road',
+      costCents: 5250,
+      mapCents: 7999,
+      msrpCents: 9599,
+      dropShip: true,
+    });
+
+    const quotes = await hlc.checkAvailability(['HLC-100', 'HLC-MISSING']);
+    expect(quotes).toHaveLength(2);
+    expect(quotes[0]?.qtyAvailable).toBe(14);
+    expect(quotes[1]?.qtyAvailable).toBe(0);
+
+    await expect(hlc.submitPurchaseOrder({
+      poNumber: 'PO-HLC-1',
+      idempotencyKey: 'k1',
+      shipTo: 'ubc_store',
+      lines: [{ supplierSku: 'HLC-100', qty: 2, expectedCostCents: 5250 }],
+    })).rejects.toBeInstanceOf(WritesDisabledError);
+    expect(calls.length).toBeGreaterThanOrEqual(3);
   });
 
   it('auto-detects TSV/semicolon/pipe feeds, infers vendor headers, normalizes cycling categories, and handles $0.00 MAP & 10+ stock', () => {

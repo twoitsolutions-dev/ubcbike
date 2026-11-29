@@ -66,6 +66,11 @@ const schema = z.object({
   SPECIALIZED_API_CREDENTIAL: z.string().optional(),
   SPECIALIZED_DEALER_AUTHORIZED: z.string().optional(),
   SPECIALIZED_BIKES_PICKUP_ONLY: bool,
+  HLC_API_KEY: z.string().optional(),
+  HLC_API_BASE_URL: z.string().optional(),
+  HLC_CALLER_NAME: z.string().optional(),
+  HLC_DEALER_AUTHORIZED: z.string().optional(),
+  HLC_ORDER_WRITES_ENABLED: bool,
 
   /** Used only in DEMO to sign simulated webhooks so they travel the real verification path. */
   DEMO_WEBHOOK_SECRET: z.string().default('demo-webhook-secret-not-for-production'),

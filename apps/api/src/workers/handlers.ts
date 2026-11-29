@@ -13,7 +13,7 @@ import { linkStoreByUpcJob } from '../services/shopify-links.js';
 import { refreshStorefrontSkuIndexJob } from '../services/shopify-sku-index.js';
 import { syncStoreTagsJob } from '../services/shopify-tags.js';
 import { syncFromShopifyJob } from '../services/shopify-sync.js';
-import { importFeedJob, promoteUnmatchedOffersJob } from '../services/suppliers.js';
+import { importFeedJob, promoteUnmatchedOffersJob, syncSupplierApiJob } from '../services/suppliers.js';
 
 type Handler = (ctx: AppContext, job: JobRow) => Promise<unknown>;
 
@@ -23,6 +23,7 @@ export const handlers: Record<string, Handler> = {
   'order.review': (ctx, j) => reviewOrderJob(ctx, j.company_id, String(j.payload.orderId)),
   'po.submit': (ctx, j) => submitPoJob(ctx, j.company_id, String(j.payload.purchaseOrderId)),
   'supplier.import_feed': (ctx, j) => importFeedJob(ctx, j.company_id, j.payload as never, j.id),
+  'supplier.sync_api': (ctx, j) => syncSupplierApiJob(ctx, j.company_id, j.payload as never, j.id),
   'supplier.promote_catalog': (ctx, j) => promoteUnmatchedOffersJob(ctx, j.company_id, j.payload as never, j.id),
   'shopify.sync_catalog': async (ctx, j) => (ctx.config.env.SHOPIFY_SYNC_MODE === 'update_only'
     ? { skipped: 'Workstand-owned store: catalog import disabled (use UPC Matches)' }

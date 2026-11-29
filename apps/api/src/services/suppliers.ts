@@ -968,3 +968,68 @@ export async function resolveReview(ctx: AppContext, companyId: string, userId: 
     return { status: decision };
   });
 }
+
+/**
+ * Pull catalog and/or live inventory from a supplier's connected API (e.g. HLC v4.1)
+ * and ingest into the Intermediary Engine (`importSupplierRecords`).
+ */
+export async function syncSupplierApiJob(
+  ctx: AppContext,
+  companyId: string,
+  input: { supplierCode: string; stream?: SyncStream; maxPages?: number },
+  jobId?: number,
+) {
+  const code = input.supplierCode.toUpperCase();
+  const stream: SyncStream = input.stream ?? 'full_catalog';
+  const connector = ctx.connectors.suppliers.get(code);
+  if (!connector) throw notFound('Supplier connector');
+
+  if (stream === 'availability') {
+    const existing = await ctx.pool.query<{ supplier_sku: string }>(
+      `SELECT so.supplier_sku
+       FROM supplier_offers so
+       JOIN suppliers s ON s.id = so.supplier_id
+       WHERE so.company_id = $1 AND s.code = $2`,
+      [companyId, code],
+    );
+    const skus = existing.rows.map((r) => r.supplier_sku);
+    if (!skus.length) return { supplierCode: code, stream, updated: 0 };
+    const quotes = await connector.checkAvailability(skus);
+    const bySku = new Map(quotes.map((q) => [q.supplierSku, q.qtyAvailable]));
+    let updated = 0;
+    for (let i = 0; i < skus.length; i += 500) {
+      const batch = skus.slice(i, i + 500).map((sku) => ({ sku, qty: bySku.get(sku) ?? 0 }));
+      await ctx.pool.query(
+        `UPDATE supplier_offers so
+         SET qty_available = r.qty, reported_at = now()
+         FROM suppliers s, jsonb_to_recordset($3::jsonb) AS r(sku text, qty integer)
+         WHERE so.supplier_id = s.id AND so.company_id = $1 AND s.code = $2 AND so.supplier_sku = r.sku`,
+        [companyId, code, JSON.stringify(batch)],
+      );
+      updated += batch.length;
+      if (jobId) await setProgress(ctx.pool, jobId, { done: updated, total: skus.length });
+    }
+    return { supplierCode: code, stream, updated };
+  }
+
+  const maxPages = Math.max(1, input.maxPages ?? 100);
+  const allRecords: SupplierCatalogRecord[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const res = await connector.fetchCatalog(cursor);
+    allRecords.push(...res.records);
+    if (!res.nextCursor) break;
+    cursor = res.nextCursor;
+  }
+
+  if (allRecords.length > 0 && connector.capabilities.availability) {
+    const quotes = await connector.checkAvailability(allRecords.map((r) => r.supplierSku));
+    const qtyBySku = new Map(quotes.map((q) => [q.supplierSku, q.qtyAvailable]));
+    for (const rec of allRecords) {
+      const q = qtyBySku.get(rec.supplierSku);
+      if (q !== undefined) rec.qtyAvailable = q;
+    }
+  }
+
+  return importSupplierRecords(ctx, companyId, code, allRecords, stream, { jobId });
+}

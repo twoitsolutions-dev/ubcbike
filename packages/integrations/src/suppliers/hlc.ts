@@ -232,7 +232,7 @@ export class HlcSupplierConnector implements SupplierConnector {
       };
     }
     try {
-      await this.request<unknown>('/System/Echo');
+      await this.request<unknown>('/Catalog/Brands?pageStartIndex=1&pageSize=1');
       return {
         system: 'hlc',
         status: 'connected',

@@ -373,8 +373,8 @@ describe('supplier feeds and connectors (QBP, JBI, Specialized)', () => {
       const u = String(url);
       calls.push(u);
       expect((init?.headers as Record<string, string>)?.Authorization).toBe('ApiKey test-key');
-      if (u.endsWith('/System/Echo')) {
-        return new Response(JSON.stringify('HLC API is running'), { status: 200 });
+      if (u.includes('/Catalog/Brands')) {
+        return new Response(JSON.stringify([{ Id: 1, Name: 'Continental' }]), { status: 200 });
       }
       if (u.includes('/Catalog/Products/Inventory')) {
         return new Response(JSON.stringify([{ VariantNo: 'HLC-100', TotalQtyAvailable: 14 }]), { status: 200 });

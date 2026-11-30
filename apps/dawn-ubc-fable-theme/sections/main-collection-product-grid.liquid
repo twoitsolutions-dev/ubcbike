@@ -288,7 +288,7 @@
       if h_cur == 'all' or h_cur == 'in-stock-tampa' or h_cur == 'in-stock-alafia'
         assign ubc_dept_handles = 'bikes:Bikes,parts-components:Components,accessories-gear:Accessories,clothing:Clothing' | split: ','
       elsif h_cur == 'bikes' or h_cur == 'electric-bikes' or h_cur == 'road-bikes' or h_cur == 'mountain-bikes' or h_cur == 'commuter-urban-bikes' or h_cur == 'hybrid-bikes' or h_cur == 'kids-bikes' or h_cur == 'bmx-bikes'
-        assign ubc_dept_handles = 'bikes:All Bikes,road-bikes:Road & Gravel,mountain-bikes:Mountain Bikes,commuter-urban-bikes:Commuter, Hybrid & Comfort,kids-bikes:Kids & Youth,bmx-bikes:BMX Bikes,electric-bikes:Electric Bikes' | split: ','
+        assign ubc_dept_handles = 'bikes:All Bikes,road-bikes:Road & Gravel,mountain-bikes:Mountain Bikes,commuter-urban-bikes:Commuter, Hybrid & Comfort,kids-bikes:Kids & Youth,bmx-bikes:BMX Bikes,electric-bikes:Electric Bikes,trikes:Trikes' | split: ','
         assign show_back_all = true
       elsif h_cur == 'clothing' or h_cur == 'apparel-accessories' or h_cur == 'gloves' or h_cur == 'jerseys-short-sleeve' or h_cur == 'outerwear' or h_cur == 'cycling-shorts-bottoms' or h_cur == 'socks' or h_cur == 'cycling-shoes'
         assign ubc_dept_handles = 'clothing:All Clothing,apparel-accessories:Accessories,gloves:Gloves,jerseys-short-sleeve:Jerseys & Tops,outerwear:Outerwear,cycling-shorts-bottoms:Shorts & Bottoms,socks:Socks,cycling-shoes:Shoes' | split: ','

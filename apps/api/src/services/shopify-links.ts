@@ -120,7 +120,7 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
      FROM variants v
      JOIN products p ON p.id = v.product_id AND p.company_id = v.company_id
      JOIN external_ids e ON e.company_id = v.company_id AND e.entity_type = 'variant' AND e.entity_id = v.id AND e.system = 'lightspeed_r'
-     WHERE v.company_id = $1`,
+     WHERE v.company_id = $1 AND p.status <> 'hidden' AND v.status <> 'hidden'`,
     [companyId],
   );
   const isPack = (t: string) => /\b(\d+\s*(pcs?|pk|pack|box|ct|bx|bag)|bulk|case|\d{2,}p)\b/i.test(t ?? '');
@@ -375,10 +375,11 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
     [companyId, shop, runStart],
   );
 
-  // Auto-approve direct UPC/MPN/SKU matches; keep supplier-bridged proposals pending human approval.
+  // Auto-approve direct UPC/MPN/SKU matches and safe stale-variant removals (already guarded by >20% check);
+  // keep supplier-bridged proposals pending human approval.
   const autoIds = (await ctx.pool.query<{ id: number }>(
     `SELECT id FROM upc_link_proposals
-     WHERE company_id = $1 AND shop_domain = $2 AND status = 'pending' AND kind IN ('add', 'repoint')
+     WHERE company_id = $1 AND shop_domain = $2 AND status = 'pending' AND kind IN ('add', 'repoint', 'remove')
        AND COALESCE(note, '') NOT LIKE 'Pending review:%'`,
     [companyId, shop],
   )).rows.map((r) => Number(r.id));

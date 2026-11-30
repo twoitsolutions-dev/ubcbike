@@ -23,18 +23,32 @@ function qs(params) {
 export function createHttpDriver() {
   let csrf = null;
 
+  async function refreshCsrf() {
+    const r = await fetch('/api/auth/me', { method: 'GET', headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+    if (r.ok) {
+      const me = await r.json();
+      if (me && me.csrfToken) csrf = me.csrfToken;
+    }
+  }
+
   async function req(method, url, body) {
-    const headers = { Accept: 'application/json' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
-    const maxAttempts = method === 'GET' ? 2 : 1;
+    if (method !== 'GET' && !csrf) await refreshCsrf().catch(() => {});
+    const maxAttempts = 2;
     let lastErr = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const headers = { Accept: 'application/json' };
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
       try {
         const res = await fetch(url, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
         const type = res.headers.get('content-type') || '';
         const data = type.includes('application/json') ? await res.json() : await res.text();
         if (!res.ok) {
+          const msgText = typeof data === 'object' ? String(data.message || data.code || '') : String(data || '');
+          if (method !== 'GET' && res.status === 403 && /csrf/i.test(msgText) && attempt < maxAttempts) {
+            await refreshCsrf();
+            continue;
+          }
           const isTransient = method === 'GET' && (res.status === 502 || res.status === 503 || res.status === 504);
           if (isTransient && attempt < maxAttempts) {
             await new Promise((r) => setTimeout(r, 450));

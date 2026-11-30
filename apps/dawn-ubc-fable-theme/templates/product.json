@@ -35,8 +35,8 @@
           "type": "inventory",
           "settings": {
             "text_style": "body",
-            "inventory_threshold": 12,
-            "show_inventory_quantity": true
+            "inventory_threshold": 1,
+            "show_inventory_quantity": false
           }
         },
         "buy_buttons": {

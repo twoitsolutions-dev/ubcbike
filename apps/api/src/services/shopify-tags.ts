@@ -34,6 +34,10 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   kids_bikes: ['dept-bikes', 'dept-kids-bikes'],
   childrens_bikes: ['dept-bikes', 'dept-kids-bikes'],
   bmx_bikes: ['dept-bikes', 'dept-kids-bikes'],
+  trikes: ['dept-bikes', 'dept-trikes'],
+  trike: ['dept-bikes', 'dept-trikes'],
+  tricycles: ['dept-bikes', 'dept-trikes'],
+  other_bikes: ['dept-bikes', 'dept-trikes'],
   // Helmets, Apparel, Shoes, Eyewear
   helmets: ['dept-helmets'],
   safety_accessories: ['dept-helmets'],

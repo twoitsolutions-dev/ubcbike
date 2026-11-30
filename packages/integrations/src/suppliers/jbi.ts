@@ -1,3 +1,7 @@
+import { Writable } from 'node:stream';
+import { Client as FtpClient } from 'basic-ftp';
+import { parseCsv } from './csv.js';
+import { priceToCents } from '../shopify/webhook.js';
 import {
   NotConfiguredError,
   RetryableError,
@@ -16,12 +20,16 @@ export interface JbiConnectorConfig {
   accountNumber?: string;
   baseUrl?: string;
   shipToId?: string;
+  ftpHost?: string;
+  ftpUser?: string;
+  ftpPassword?: string;
   dealerAccountConfirmed?: boolean;
   orderWritesEnabled?: boolean;
   fetchFn?: typeof fetch;
 }
 
 const DEFAULT_JBI_BASE_URL = 'https://api.jbi.bike';
+const DEFAULT_JBI_FTP_HOST = 'ftp.jbi.bike';
 const JBI_WAREHOUSE_CODES = ['FL', 'NC', 'NY', 'AL', 'IN', 'PA', 'MN', 'TX', 'CO', 'WA', 'CA'] as const;
 
 function parseJbiRowQty(row: Record<string, unknown>): { sku: string; qty: number } | null {
@@ -47,10 +55,103 @@ function parseJbiRowQty(row: Record<string, unknown>): { sku: string; qty: numbe
 }
 
 /**
- * Live J&B Importers (JBI) HTTP API v3 connector.
+ * Parse JBI `inv_loc.txt` (tab-delimited, NO header row).
+ * Col A (0)=item_id, B..M (1..12)=FL,NY,AL,IN,PA,MN,TX,CO,WA,FCL,CA,NC, N (13)=upc_ean, O (14)=avail_total.
+ */
+export function parseJbiInvLoc(text: string): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const rawLine of text.split(/\r?\n/)) {
+    if (!rawLine.trim()) continue;
+    const cols = rawLine.split('\t');
+    const sku = (cols[0] ?? '').trim();
+    if (!sku || sku.toLowerCase() === 'item_id') continue;
+    const totalRaw = (cols[14] ?? '').trim();
+    let qty = Number.parseInt(totalRaw, 10);
+    if (!Number.isFinite(qty)) {
+      qty = 0;
+      for (let i = 1; i <= 12; i++) {
+        const n = Number.parseInt((cols[i] ?? '').trim(), 10);
+        if (Number.isFinite(n) && n > 0) qty += n;
+      }
+    }
+    map.set(sku, Math.max(0, qty));
+  }
+  return map;
+}
+
+/**
+ * Parse JBI `inv_mast.txt` (tab-delimited with header row per official JBI Data Files PDF)
+ * and optionally merge live stock quantities from `inv_loc.txt`.
+ */
+export function parseJbiInvMast(text: string, stockBySku?: Map<string, number>): SupplierCatalogRecord[] {
+  const rows = parseCsv(text, '\t');
+  if (rows.length < 2) return [];
+  const header = rows[0]!.map((h) => h.trim().toLowerCase());
+  const idx = new Map<string, number>();
+  header.forEach((h, i) => {
+    if (h) idx.set(h, i);
+  });
+  const col = (row: string[], name: string) => {
+    const i = idx.get(name.toLowerCase());
+    return i === undefined ? '' : (row[i] ?? '').trim();
+  };
+
+  const out: SupplierCatalogRecord[] = [];
+  for (let rIdx = 1; rIdx < rows.length; rIdx++) {
+    const row = rows[rIdx]!;
+    const sku = col(row, 'item_id');
+    if (!sku) continue;
+    const status = col(row, 'status').toLowerCase();
+    if (status === 'delete') continue;
+
+    const category = [col(row, 'cat_4'), col(row, 'cat_3'), col(row, 'cat_2'), col(row, 'cat_1')]
+      .find(Boolean) ?? null;
+    const imageUrl = col(row, 'image_url');
+    const costRaw = col(row, 'price_ea');
+    const mapRaw = col(row, 'map_price');
+    const msrpRaw = col(row, 'msrp');
+    const costCents = costRaw ? priceToCents(costRaw) : null;
+    const mapCents = mapRaw && priceToCents(mapRaw) > 0 ? priceToCents(mapRaw) : null;
+    const msrpCents = msrpRaw && priceToCents(msrpRaw) > 0 ? priceToCents(msrpRaw) : null;
+
+    out.push({
+      supplierSku: sku,
+      brand: col(row, 'brand_name'),
+      title: col(row, 'description') || sku,
+      mpn: col(row, 'supplier_part_no') || null,
+      upc: col(row, 'upc_ean') || null,
+      category,
+      costCents,
+      msrpCents,
+      mapCents,
+      qtyAvailable: stockBySku?.get(sku) ?? 0,
+      dropShip: col(row, 'dropship_direct').toUpperCase() === 'Y',
+      leadDays: 2,
+      contentLicensed: true,
+      images: imageUrl ? [imageUrl] : [],
+      matrixRef: col(row, 'model') || null,
+    });
+  }
+  return out;
+}
+
+async function downloadFtpText(client: FtpClient, remoteName: string): Promise<string> {
+  const chunks: Buffer[] = [];
+  const sink = new Writable({
+    write(chunk, _enc, cb) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      cb();
+    },
+  });
+  await client.downloadTo(sink, remoteName);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
+ * Live J&B Importers (JBI) HTTP API v3 + FTP Flat Files v2 connector.
  * Docs: https://api.jbi.bike/docs
- * Note: JBI HTTP v3 provides live warehouse inventory, ordering, and tracking;
- * full product catalog / cost / MAP / UPC comes from FTP flat files (inv_mast.txt) or CSV import.
+ * - HTTP v3 provides live warehouse inventory, ordering, and tracking.
+ * - FTP (ftp.jbi.bike) provides inv_mast.txt (daily catalog/cost/MAP/UPC) and inv_loc.txt (15-min stock).
  */
 export class JbiSupplierConnector implements SupplierConnector {
   readonly code = 'JBI';
@@ -61,6 +162,9 @@ export class JbiSupplierConnector implements SupplierConnector {
   private readonly accountNumber: string;
   private readonly baseUrl: string;
   private readonly shipToId?: string;
+  private readonly ftpHost: string;
+  private readonly ftpUser: string;
+  private readonly ftpPassword: string;
   private readonly dealerAccountConfirmed: boolean;
   private readonly orderWritesEnabled: boolean;
   private readonly fetchFn: typeof fetch;
@@ -70,11 +174,14 @@ export class JbiSupplierConnector implements SupplierConnector {
     this.accountNumber = (cfg.accountNumber ?? '').trim();
     this.baseUrl = (cfg.baseUrl?.trim() || DEFAULT_JBI_BASE_URL).replace(/\/+$/, '');
     this.shipToId = cfg.shipToId?.trim() || undefined;
+    this.ftpHost = (cfg.ftpHost?.trim() || DEFAULT_JBI_FTP_HOST);
+    this.ftpUser = (cfg.ftpUser?.trim() || this.accountNumber);
+    this.ftpPassword = (cfg.ftpPassword ?? '').trim();
     this.dealerAccountConfirmed = cfg.dealerAccountConfirmed ?? true;
     this.orderWritesEnabled = cfg.orderWritesEnabled ?? false;
     this.fetchFn = cfg.fetchFn ?? fetch;
     this.capabilities = {
-      catalog: false,
+      catalog: Boolean(this.ftpPassword && this.ftpUser),
       availability: true,
       purchaseOrders: this.orderWritesEnabled && Boolean(this.apiKey) && Boolean(this.accountNumber) && Boolean(this.shipToId),
     };
@@ -136,10 +243,11 @@ export class JbiSupplierConnector implements SupplierConnector {
     }
     try {
       await this.post<unknown>(`/customer/v3/inventory/${encodeURIComponent(this.accountNumber)}`, ['000000']);
+      const ftpNote = this.capabilities.catalog ? ' + FTP catalog' : '';
       return {
         system: 'jbi',
         status: 'connected',
-        detail: `JBI API v3 connected (${this.baseUrl}, account ${this.accountNumber})`,
+        detail: `JBI API v3${ftpNote} connected (${this.baseUrl}, account ${this.accountNumber})`,
         missing: [],
         checkedAt,
         writesEnabled: this.orderWritesEnabled,
@@ -157,8 +265,29 @@ export class JbiSupplierConnector implements SupplierConnector {
   }
 
   async fetchCatalog(): Promise<{ records: SupplierCatalogRecord[]; nextCursor: string | null }> {
-    this.ensureConfigured();
-    return { records: [], nextCursor: null };
+    if (!this.ftpPassword || !this.ftpUser) {
+      throw new NotConfiguredError('JBI', ['JBI_FTP_PASSWORD']);
+    }
+    const client = new FtpClient(30_000);
+    try {
+      await client.access({
+        host: this.ftpHost,
+        user: this.ftpUser,
+        password: this.ftpPassword,
+        secure: false,
+      });
+      const mastText = await downloadFtpText(client, 'inv_mast.txt');
+      let stockBySku: Map<string, number> | undefined;
+      try {
+        const locText = await downloadFtpText(client, 'inv_loc.txt');
+        stockBySku = parseJbiInvLoc(locText);
+      } catch {
+        // Proceed with inv_mast.txt even if inv_loc.txt is momentarily rotating.
+      }
+      return { records: parseJbiInvMast(mastText, stockBySku), nextCursor: null };
+    } finally {
+      client.close();
+    }
   }
 
   async checkAvailability(skus: string[]): Promise<AvailabilityQuote[]> {

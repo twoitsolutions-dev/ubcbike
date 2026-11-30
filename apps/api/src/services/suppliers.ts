@@ -1022,7 +1022,7 @@ export async function syncSupplierApiJob(
     cursor = res.nextCursor;
   }
 
-  if (allRecords.length > 0 && connector.capabilities.availability) {
+  if (allRecords.length > 0 && connector.capabilities.availability && code !== 'JBI') {
     const quotes = await connector.checkAvailability(allRecords.map((r) => r.supplierSku));
     const qtyBySku = new Map(quotes.map((q) => [q.supplierSku, q.qtyAvailable]));
     for (const rec of allRecords) {

@@ -136,6 +136,9 @@ export function liveJbi(env: Record<string, string | undefined>) {
     accountNumber: env.JBI_ACCOUNT_NUMBER,
     baseUrl: env.JBI_API_BASE_URL,
     shipToId: env.JBI_SHIP_TO_ID,
+    ftpHost: env.JBI_FTP_HOST,
+    ftpUser: env.JBI_FTP_USER,
+    ftpPassword: env.JBI_FTP_PASSWORD,
     dealerAccountConfirmed: env.JBI_DEALER_AUTHORIZED !== 'false',
     orderWritesEnabled: env.JBI_ORDER_WRITES_ENABLED === 'true',
   });

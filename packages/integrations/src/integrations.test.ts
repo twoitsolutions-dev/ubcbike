@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   detectDelimiter, HlcSupplierConnector, inferFeedMapping, JbiSupplierConnector, LightspeedRClient, liveHlc, liveJbi, liveQbp, liveSpecialized, mapFeed,
   mapLsItem, mapLsSpecialOrder, MockShopifyAdmin, MockSupplierConnector, normalizeCyclingCategory,
-  NotConfiguredError, parseCsv, priceToCents, ShopifyAdminApi, ShopifyAdminClient, signShopifyWebhook,
+  NotConfiguredError, parseCsv, parseJbiInvLoc, parseJbiInvMast, priceToCents, ShopifyAdminApi, ShopifyAdminClient, signShopifyWebhook,
   verifyShopifyWebhook, WritesDisabledError, lsOptionValues, lsMatrixBaseTitle,
 } from './index.js';
 
@@ -465,6 +465,36 @@ describe('supplier feeds and connectors (QBP, JBI, Specialized)', () => {
       shipTo: 'ubc_store',
       lines: [{ supplierSku: '12345', qty: 1, expectedCostCents: 1000 }],
     })).rejects.toBeInstanceOf(WritesDisabledError);
+  });
+
+  it('parses JBI FTP inv_loc.txt (headerless) and inv_mast.txt per official PDF layout', () => {
+    const loc = [
+      'JBI-101\t4\t2\t0\t1\t0\t0\t0\t0\t0\t0\t0\t0\t4019238054408\t7',
+      'JBI-DEL\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t111111111111\t0',
+    ].join('\n');
+    const stock = parseJbiInvLoc(loc);
+    expect(stock.get('JBI-101')).toBe(7);
+
+    const mast = [
+      'item_id\tdescription\tBrand_Name\tmodel\tupc_ean\tsupplier_part_no\timage_url\tprice_ea\tmap_price\tmsrp\tcat_1\tcat_2\tstatus\tdropship_direct',
+      'JBI-101\tGP5000 Tire\tContinental\tGP5K\t4019238054408\t0101866\thttps://img.jbi.bike/101.jpg\t49.50\t79.99\t95.99\tTires\tRoad\tactive\tY',
+      'JBI-DEL\tOld Item\tBrandX\tM1\t111111111111\tOLD1\t\t10.00\t0.00\t15.00\tParts\t\tdelete\tN',
+    ].join('\n');
+    const recs = parseJbiInvMast(mast, stock);
+    expect(recs).toHaveLength(1);
+    expect(recs[0]).toMatchObject({
+      supplierSku: 'JBI-101',
+      brand: 'Continental',
+      title: 'GP5000 Tire',
+      upc: '4019238054408',
+      mpn: '0101866',
+      category: 'Road',
+      costCents: 4950,
+      mapCents: 7999,
+      msrpCents: 9599,
+      qtyAvailable: 7,
+      dropShip: true,
+    });
   });
 
   it('auto-detects TSV/semicolon/pipe feeds, infers vendor headers, normalizes cycling categories, and handles $0.00 MAP & 10+ stock', () => {

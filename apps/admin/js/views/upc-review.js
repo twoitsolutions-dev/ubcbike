@@ -14,7 +14,8 @@ function priceCell(cents, compareCents) {
 }
 
 /**
- * UPC Matches (view & filter only): all Lightspeed ↔ Shopify UPC matches are auto-approved.
+ * UPC Matches: direct Lightspeed ↔ Shopify matches are auto-approved;
+ * supplier-bridged matches stay in Pending for human Approve / Reject.
  */
 export async function renderUpcReview(ctx, opts) {
   const embedded = !!(opts && opts.embedded);

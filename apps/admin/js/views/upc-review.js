@@ -20,6 +20,7 @@ export async function renderUpcReview(ctx, opts) {
   const embedded = !!(opts && opts.embedded);
   const canWrite = ctx.can('catalog.write');
   let status = ctx.query.status || 'approved';
+  let autoSwitchedPending = false;
   let kind = ctx.query.kind || '';
   let search = '';
   const host = h('div', loading('Loading UPC matches…'));
@@ -76,8 +77,17 @@ export async function renderUpcReview(ctx, opts) {
         { key: 'sh', label: 'Shopify variant', cls: 'title-cell', render: (p) => h('div', h('div', p.shopify_title || '—'), h('div.sku', 'Barcode ' + (p.shopify_barcode || '—'))) },
         { key: 'now', label: 'Shopify now', num: true, opt: true, render: (p) => priceCell(p.shopify_price_cents, p.shopify_compare_at_cents) },
         { key: 'ls$', label: 'Lightspeed price', num: true, render: (p) => (p.kind === 'remove' ? '—' : priceCell(p.ls_price_cents, p.ls_compare_at_cents)) },
-        { key: 'who', label: 'Matched', opt: true, render: (p) => (p.decided_at ? dateTime(p.decided_at) : (p.note || '—')) },
-      ],
+        { key: 'who', label: 'Matched / Note', opt: true, render: (p) => (p.decided_at ? dateTime(p.decided_at) : (p.note || '—')) },
+        status === 'pending' && canWrite ? { key: 'act', label: 'Review', render: (p) => h('div.row', { style: { gap: '6px' } },
+          h('button.btn.sm.primary', { onclick: async (ev) => {
+            ev.currentTarget.disabled = true;
+            try { await ctx.api.decideUpc([p.id], 'approve'); toast('Match approved', 'ok'); draw(); } catch (e) { toast(e.message || String(e), 'bad'); ev.currentTarget.disabled = false; }
+          } }, 'Approve'),
+          h('button.btn.sm', { onclick: async (ev) => {
+            ev.currentTarget.disabled = true;
+            try { await ctx.api.decideUpc([p.id], 'reject'); toast('Match rejected'); draw(); } catch (e) { toast(e.message || String(e), 'bad'); ev.currentTarget.disabled = false; }
+          } }, 'Reject')) } : null,
+      ].filter(Boolean),
       rows: filtered,
       empty: search ? 'No matches found for "' + search + '".' : 'No matches in this list.',
     });
@@ -94,6 +104,11 @@ export async function renderUpcReview(ctx, opts) {
     } catch (e) { mount(host, errorBox(e)); return; }
     if (!ctx.isCurrent()) return;
     const count = (st, k) => data.counts.filter((c) => c.status === st && (!k || c.kind === k)).reduce((n, c) => n + c.n, 0);
+    if (!autoSwitchedPending && !ctx.query.status && status === 'approved' && count('pending') > 0) {
+      autoSwitchedPending = true;
+      status = 'pending';
+      return draw();
+    }
 
     mount(statusSelect,
       [['approved', 'Approved'], ['pending', 'Pending'], ['rejected', 'Rejected'], ['unlinked', 'Unlinked']].map(([k, label]) =>

@@ -172,6 +172,46 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
     if (id) hubBySku.set(k, id);
   }
 
+  // Supplier-catalog bridge (e.g. JBI's 21k+ items): resolve missing UPC <-> MPN/SKU without auto-approving.
+  const supRows = await ctx.pool.query<{ supplier_code: string; supplier_sku: string; mpn: string | null; upc: string | null }>(
+    `SELECT s.code AS supplier_code, so.supplier_sku, so.mpn, so.upc
+     FROM supplier_offers so
+     JOIN suppliers s ON s.id = so.supplier_id
+     WHERE so.company_id = $1 AND so.upc IS NOT NULL AND so.upc <> ''`,
+    [companyId],
+  );
+  const supGtinByMpnRaw = new Map<string, { gtin: string; supplierCode: string; mpn: string }[]>();
+  const supGtinBySkuRaw = new Map<string, { gtin: string; supplierCode: string; supplierSku: string }[]>();
+  const supMpnByGtinRaw = new Map<string, { mpn: string; supplierCode: string }[]>();
+  for (const sr of supRows.rows) {
+    const g = normalizeGtin(sr.upc);
+    if (!g) continue;
+    const m = normMpn(sr.mpn);
+    if (m) {
+      supGtinByMpnRaw.set(m, [...(supGtinByMpnRaw.get(m) ?? []), { gtin: g, supplierCode: sr.supplier_code, mpn: sr.mpn!.trim() }]);
+      supMpnByGtinRaw.set(g, [...(supMpnByGtinRaw.get(g) ?? []), { mpn: m, supplierCode: sr.supplier_code }]);
+    }
+    const sk = normSku(sr.supplier_sku);
+    if (sk) {
+      supGtinBySkuRaw.set(sk, [...(supGtinBySkuRaw.get(sk) ?? []), { gtin: g, supplierCode: sr.supplier_code, supplierSku: sr.supplier_sku.trim() }]);
+    }
+  }
+  const supGtinByMpn = new Map<string, { gtin: string; supplierCode: string; mpn: string }>();
+  for (const [m, hits] of supGtinByMpnRaw) {
+    const uniqueGtins = new Set(hits.map((h) => h.gtin));
+    if (uniqueGtins.size === 1) supGtinByMpn.set(m, hits[0]!);
+  }
+  const supGtinBySku = new Map<string, { gtin: string; supplierCode: string; supplierSku: string }>();
+  for (const [sk, hits] of supGtinBySkuRaw) {
+    const uniqueGtins = new Set(hits.map((h) => h.gtin));
+    if (uniqueGtins.size === 1) supGtinBySku.set(sk, hits[0]!);
+  }
+  const supMpnByGtin = new Map<string, { mpn: string; supplierCode: string }>();
+  for (const [g, hits] of supMpnByGtinRaw) {
+    const uniqueMpns = new Set(hits.map((h) => h.mpn));
+    if (uniqueMpns.size === 1) supMpnByGtin.set(g, hits[0]!);
+  }
+
   const existing = await ctx.pool.query<{ id: number; variant_id: string; shopify_variant_id: string; shopify_product_id: string; shopify_inventory_item_id: string | null; match_method: string }>(
     `SELECT id, variant_id, shopify_variant_id, shopify_product_id, shopify_inventory_item_id, match_method
      FROM shopify_variant_links WHERE company_id = $1 AND shop_domain = $2`,
@@ -240,6 +280,31 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
         shopKeyCounts.set(matchKey, (shopKeyCounts.get(matchKey) ?? 0) + 1);
       }
     }
+    let bridgeNote: string | undefined;
+    if (!vid) {
+      const mFromSku = normMpn(row.sku);
+      const mFromBc = normMpn(row.barcode);
+      const hit = (mFromSku && supGtinByMpn.get(mFromSku)) || (mFromBc && supGtinByMpn.get(mFromBc)) || undefined;
+      if (hit && hubByGtin.has(hit.gtin)) {
+        vid = hubByGtin.get(hit.gtin);
+        bridgeNote = `Pending review: bridged via ${hit.supplierCode} (MPN ${hit.mpn} → UPC ${hit.gtin})`;
+      }
+    }
+    if (!vid) {
+      const k = normSku(row.sku);
+      const hit = k ? supGtinBySku.get(k) : undefined;
+      if (hit && hubByGtin.has(hit.gtin)) {
+        vid = hubByGtin.get(hit.gtin);
+        bridgeNote = `Pending review: bridged via ${hit.supplierCode} (SKU ${hit.supplierSku} → UPC ${hit.gtin})`;
+      }
+    }
+    if (!vid && g) {
+      const hit = supMpnByGtin.get(g);
+      if (hit && hubByMpn.has(hit.mpn)) {
+        vid = hubByMpn.get(hit.mpn);
+        bridgeNote = `Pending review: bridged via ${hit.supplierCode} (UPC ${g} → MPN ${hit.mpn})`;
+      }
+    }
     const ex = bySvid.get(row.variantId);
     if (ex) stillInStore.add(row.variantId);
     const base = { svid: row.variantId, pid: row.productId, inv: row.inventoryItemId, title: row.title, barcode: row.barcode, p: row.priceCents, c: row.compareAtCents };
@@ -247,7 +312,7 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
       if (ex && ex.match_method !== 'created_in_hub') unmatched.set(ex.id, { ...base, kind: 'remove', vid: ex.variant_id, old: null, link: ex.id });
       return;
     }
-    const note = matchBy ? `Auto-approved: matched by ${matchBy.toUpperCase()}` : undefined;
+    const note = bridgeNote ?? (matchBy ? `Auto-approved: matched by ${matchBy.toUpperCase()}` : undefined);
     // manual = product created by hand in Shopify (no workstand.variant_uuid), e.g. Carlos's Jupiter bikes.
     if (!ex) proposals.push({ ...base, kind: 'add', vid, old: null, link: null, manual: !row.fromWorkstand, matchBy, matchKey, note });
     else if (ex.variant_id !== vid) proposals.push({ ...base, kind: 'repoint', vid, old: ex.variant_id, link: ex.id, matchBy, matchKey, note });
@@ -310,9 +375,11 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
     [companyId, shop, runStart],
   );
 
-  // Auto-approve ALL new & repointed UPC/MPN/SKU matches so Lightspeed ↔ Shopify links never get stuck waiting in "pending".
+  // Auto-approve direct UPC/MPN/SKU matches; keep supplier-bridged proposals pending human approval.
   const autoIds = (await ctx.pool.query<{ id: number }>(
-    `SELECT id FROM upc_link_proposals WHERE company_id = $1 AND shop_domain = $2 AND status = 'pending' AND kind IN ('add', 'repoint')`,
+    `SELECT id FROM upc_link_proposals
+     WHERE company_id = $1 AND shop_domain = $2 AND status = 'pending' AND kind IN ('add', 'repoint')
+       AND COALESCE(note, '') NOT LIKE 'Pending review:%'`,
     [companyId, shop],
   )).rows.map((r) => Number(r.id));
   let autoApproved = 0;

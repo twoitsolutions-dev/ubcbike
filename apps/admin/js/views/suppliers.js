@@ -1,5 +1,5 @@
 import { h, mount } from '../ui/dom.js';
-import { card, confirmDialog, dataTable, errorBox, loading, modal, pageHead, progressBar, sectionTabs, toast, watchJob } from '../ui/components.js';
+import { card, dataTable, errorBox, loading, modal, pageHead, progressBar, sectionTabs, toast, watchJob } from '../ui/components.js';
 import { ago, money } from '../ui/format.js';
 import { inferFeedMapping } from '../vendor/csv.js';
 import { detectHeaderDelimiter, parseCsvHeader, splitCsvChunks } from './csvhead.js';
@@ -107,23 +107,7 @@ export async function renderSuppliers(ctx) {
                 ctx.navigate('#/suppliers?r=' + Date.now());
               } catch (err) { toast(err.message || String(err), 'bad'); btn.disabled = false; }
             },
-          }, 'Sync API') : null,
-          ctx.can('catalog.write') && s.unmatched > 0 ? h('button.btn.sm.primary', {
-            onclick: async () => {
-              const ok = await confirmDialog({
-                title: 'Promote Unmatched ' + s.code + ' Items to Store Catalog',
-                message: 'Create canonical UBC store products (Draft, MAP & margin guarded) for ' + s.unmatched.toLocaleString('en-US') + ' unmatched ' + s.code + ' offers and stage them for Shopify?',
-                confirmLabel: 'Promote to Catalog',
-              });
-              if (!ok) return;
-              try {
-                const res = await ctx.api.promoteSupplierOffers(s.code, { publishStatus: 'draft', onlyInStock: false });
-                if (res && res.jobId) await watchJob(ctx.api, res.jobId);
-                toast('Promoted unmatched ' + s.code + ' items to store catalog.', 'ok');
-                ctx.navigate('#/suppliers?r=' + Date.now());
-              } catch (err) { toast(err.message || String(err), 'bad'); }
-            },
-          }, 'Promote Unmatched') : null)));
+          }, 'Sync API') : null)));
     })),
     reviewHost,
     offersHost);

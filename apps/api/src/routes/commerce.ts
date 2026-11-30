@@ -270,6 +270,9 @@ export function registerCommerceRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.post('/api/suppliers/:code/promote', { preHandler: requireAuth(ctx, 'catalog.write') }, async (req, reply) => {
+    if (ctx.config.env.SHOPIFY_SYNC_MODE === 'update_only') {
+      throw new HttpError(409, 'NOT_AVAILABLE', 'Promote Unmatched is disabled while Workstand owns the Shopify catalog');
+    }
     const { code } = z.object({ code: z.string().max(50) }).parse(req.params);
     const body = promoteOffersSchema.omit({ supplierCode: true }).parse(req.body ?? {});
     const s = req.session!;

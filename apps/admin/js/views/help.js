@@ -55,9 +55,28 @@ export async function renderHelp(ctx) {
               h('button.btn.primary.sm', { type: 'button', onclick: () => { activeId = g.id; draw(); } }, 'Open guide →'),
               h('a.btn.sm', { href: g.pdf, target: '_blank', rel: 'noopener' }, 'PDF ↗'))))));
 
+      const matchingCard = h('section.card.stack-sm',
+        h('h3', { style: { margin: '0', fontSize: '16px' } }, 'How Hub Matching Works (UPC Matches & Vendor Catalogs)'),
+        h('p.small.muted', { style: { margin: '0' } }, 'Lightspeed is strictly read-only and is never modified. Workstand continues to own the Shopify catalog; archived Lightspeed items and deleted Workstand variants are excluded from review lists.'),
+        h('div.stack-sm',
+          h('div',
+            h('strong', '1. UPC Matches (Lightspeed ↔ Shopify) — '),
+            h('a', { href: '#/upc-matches' }, 'Open UPC Matches →'),
+            h('ul.small', { style: { margin: '4px 0 0 18px' } },
+              h('li', h('strong', 'Automatic: '), 'Direct matches link automatically when Lightspeed and Shopify share the exact same UPC, MPN, or SKU.'),
+              h('li', h('strong', 'Supplier-bridged (Pending review): '), 'When Lightspeed and Shopify do not match directly, the Hub checks connected vendor catalogs (such as JBI) as a bridge—tying an MPN or SKU on one side to the UPC on the other. Because short numeric MPNs can collide across brands, bridged matches always stay in Pending (showing the bridging code in Note) until a human clicks Approve or Reject.'))),
+          h('div',
+            h('strong', '2. Vendor Catalogs (Lightspeed ↔ Suppliers, e.g. JBI) — '),
+            h('a', { href: '#/suppliers' }, 'Open Vendor Catalogs →'),
+            h('ul.small', { style: { margin: '4px 0 0 18px' } },
+              h('li', h('strong', 'Automatic: '), 'Exact UPC or MPN matches between Lightspeed and the vendor catalog link automatically to track vendor cost and warehouse stock.'),
+              h('li', h('strong', 'Item Matching Review Queue: '), 'Partial matches based on brand, MPN, or title similarity wait for human Approve / Reject and do not touch Shopify.'),
+              h('li', h('strong', 'Safety guard: '), 'Promote Unmatched is disabled while Workstand owns the Shopify catalog, and vendor stock is never summed with physical store stock (Tampa / Alafia).')))));
+
       mount(host,
         pageHead('Help & Guides', 'Choose a guide to launch the interactive walkthrough or open the printable PDF'),
         grid,
+        matchingCard,
         h('div.small.muted', { style: { textAlign: 'center', paddingTop: '8px' } },
           'Manuals & platform built by ',
           h('a', { href: 'https://www.twoitsolutions.com', target: '_blank', rel: 'noopener' }, h('strong', 'TwoIT Solutions LLC'))));

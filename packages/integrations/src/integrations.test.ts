@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   detectDelimiter, HlcSupplierConnector, inferFeedMapping, JbiSupplierConnector, LightspeedRClient, liveHlc, liveJbi, liveQbp, liveSpecialized, mapFeed,
   mapLsItem, mapLsSpecialOrder, MockShopifyAdmin, MockSupplierConnector, normalizeCyclingCategory,
-  NotConfiguredError, parseCsv, parseJbiInvLoc, parseJbiInvMast, priceToCents, ShopifyAdminApi, ShopifyAdminClient, signShopifyWebhook,
+  NotConfiguredError, parseCsv, parseJbiInvLoc, parseJbiInvMast, priceToCents, QbpSupplierConnector, ShopifyAdminApi, ShopifyAdminClient, signShopifyWebhook,
   verifyShopifyWebhook, WritesDisabledError, lsOptionValues, lsMatrixBaseTitle,
 } from './index.js';
 
@@ -353,18 +353,88 @@ describe('supplier feeds and connectors (QBP, JBI, Specialized)', () => {
     expect((await m.health()).status).toBe('demo_adapter');
   });
 
-  it('live QBP, JBI and Specialized stay Not Connected without env vars and refuse unverified endpoints', async () => {
+  it('live QBP, JBI, HLC and Specialized stay Not Connected without env vars', async () => {
     const q = liveQbp({});
     expect((await q.health()).status).toBe('not_connected');
-    await expect(q.checkAvailability()).rejects.toBeInstanceOf(NotConfiguredError);
-    const configured = liveQbp({ QBP_API_KEY: 'k', QBP_API_BASE_URL: 'https://x', QBP_ACCOUNT_NUMBER: '1' });
-    expect((await configured.health()).status).toBe('configured');
-    await expect(configured.fetchCatalog()).rejects.toThrow(/not been verified/);
+    await expect(q.checkAvailability([])).rejects.toBeInstanceOf(NotConfiguredError);
 
     expect((await liveJbi({}).health()).status).toBe('not_connected');
     expect((await liveSpecialized({}).health()).status).toBe('not_connected');
     expect((await liveHlc({}).health()).status).toBe('not_connected');
     await expect(liveHlc({}).checkAvailability(['SKU1'])).rejects.toBeInstanceOf(NotConfiguredError);
+  });
+
+  it('live QBP CLS (API3) connector verifies X-QBPAPI-KEY auth, parses catalog, images, inventory, and blocks PO writes', async () => {
+    const mockFetch: typeof fetch = async (url, init) => {
+      const u = String(url);
+      expect((init?.headers as Record<string, string>)['X-QBPAPI-KEY']).toBe('qbp-cls-key');
+      if (u.endsWith('/1/warehouse')) {
+        return new Response(JSON.stringify([{ code: '1000' }, { code: '1200' }]), { status: 200 });
+      }
+      if (u.endsWith('/1/imageserviceinfo')) {
+        return new Response(JSON.stringify({
+          imageUrl: 'https://images.qbp.com/imageservice/image/svc123',
+          imageSizes: 'prodt, prodl, prodxl',
+        }), { status: 200 });
+      }
+      if (u.includes('/1/productcode/list')) {
+        return new Response(JSON.stringify(['AB1001']), { status: 200 });
+      }
+      if (u.endsWith('/1/product')) {
+        return new Response(JSON.stringify([
+          {
+            code: 'AB1001',
+            name: 'QBP Test Saddle',
+            brand: { code: 'SRL', name: 'Selle Royal' },
+            model: { code: 'M1', description: 'Comfort saddle' },
+            manufacturerPartNumber: 'SR-900',
+            barcodes: ['8021890123456'],
+            basePrice: 59.99,
+            mapPrice: 49.99,
+            images: ['AB1001.jpg'],
+            categories: [{ name: 'Saddles' }],
+          },
+        ]), { status: 200 });
+      }
+      if (u.endsWith('/1/inventory')) {
+        return new Response(JSON.stringify([
+          { productCode: 'AB1001', quantity: 5 },
+          { productCode: 'AB1001', quantity: 3 },
+        ]), { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const qbp = new QbpSupplierConnector({ apiKey: 'qbp-cls-key', fetchFn: mockFetch });
+    expect((await qbp.health()).status).toBe('connected');
+
+    const cat = await qbp.fetchCatalog();
+    expect(cat.nextCursor).toBeNull();
+    expect(cat.records).toHaveLength(1);
+    expect(cat.records[0]).toMatchObject({
+      supplierSku: 'AB1001',
+      brand: 'Selle Royal',
+      title: 'QBP Test Saddle',
+      mpn: 'SR-900',
+      upc: '8021890123456',
+      category: 'Saddles',
+      costCents: null,
+      msrpCents: 5999,
+      mapCents: 4999,
+      images: ['https://images.qbp.com/imageservice/image/svc123/prodl/AB1001.jpg'],
+    });
+
+    const quotes = await qbp.checkAvailability(['AB1001', 'MISSING']);
+    expect(quotes).toHaveLength(2);
+    expect(quotes[0]?.qtyAvailable).toBe(8);
+    expect(quotes[1]?.qtyAvailable).toBe(0);
+
+    await expect(qbp.submitPurchaseOrder({
+      poNumber: 'PO-QBP-1',
+      idempotencyKey: 'k3',
+      shipTo: 'ubc_store',
+      lines: [{ supplierSku: 'AB1001', qty: 1, expectedCostCents: 3000 }],
+    })).rejects.toBeInstanceOf(WritesDisabledError);
   });
 
   it('live HLC v4.1 connector parses catalog, lowest wholesale cost, MAP/MSRP, inventory, and blocks unapproved PO writes', async () => {

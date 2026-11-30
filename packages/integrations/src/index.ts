@@ -7,3 +7,4 @@ export * from './suppliers/csv.js';
 export * from './suppliers/connectors.js';
 export * from './suppliers/hlc.js';
 export * from './suppliers/jbi.js';
+export * from './suppliers/qbp.js';

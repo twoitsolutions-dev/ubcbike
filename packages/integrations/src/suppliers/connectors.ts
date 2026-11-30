@@ -122,11 +122,11 @@ export class LiveSupplierConnector implements SupplierConnector {
 }
 
 export function liveQbp(env: Record<string, string | undefined>) {
-  return new LiveSupplierConnector({
-    code: 'QBP', system: 'qbp', methods: ['api', 'catalog_feed', 'sftp'],
+  return new QbpSupplierConnector({
+    apiKey: env.QBP_API_KEY,
+    baseUrl: env.QBP_API_BASE_URL,
+    accountNumber: env.QBP_ACCOUNT_NUMBER,
     dealerAccountConfirmed: env.QBP_DEALER_AUTHORIZED !== 'false',
-    required: { QBP_API_KEY: env.QBP_API_KEY, QBP_API_BASE_URL: env.QBP_API_BASE_URL, QBP_ACCOUNT_NUMBER: env.QBP_ACCOUNT_NUMBER },
-    pendingVerification: ['Bind QBP B2B API / feed specification from UBC dealer portal', 'Confirm image/description republication scope'],
   });
 }
 
@@ -146,6 +146,7 @@ export function liveJbi(env: Record<string, string | undefined>) {
 
 import { HlcSupplierConnector } from './hlc.js';
 import { JbiSupplierConnector } from './jbi.js';
+import { QbpSupplierConnector } from './qbp.js';
 
 export function liveHlc(env: Record<string, string | undefined>) {
   return new HlcSupplierConnector({

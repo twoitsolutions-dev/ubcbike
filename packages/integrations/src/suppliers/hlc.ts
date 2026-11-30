@@ -69,6 +69,7 @@ interface HlcInventoryItem {
 }
 
 const DEFAULT_BASE_URL = 'https://api.hlc.bike/v4.1';
+const US_BASE_URL = 'https://api.hlc.bike/us/v4.1';
 const WHOLESALE_TYPE_IDS = new Set([0, 1, 2, 5]); // 0=Base, 1=Sale, 2=Closeout, 5=Program
 const MAP_TYPE_ID = 3;
 const MSRP_TYPE_ID = 4;
@@ -163,7 +164,9 @@ export class HlcSupplierConnector implements SupplierConnector {
   readonly capabilities: { catalog: boolean; availability: boolean; purchaseOrders: boolean };
 
   private readonly apiKey: string;
-  private readonly baseUrl: string;
+  private baseUrl: string;
+  private readonly explicitBaseUrl: boolean;
+  private authHeaderMode: 'bearer_apikey' | 'apikey_header' = 'bearer_apikey';
   private readonly callerName?: string;
   private readonly dealerAccountConfirmed: boolean;
   private readonly orderWritesEnabled: boolean;
@@ -171,6 +174,7 @@ export class HlcSupplierConnector implements SupplierConnector {
 
   constructor(cfg: HlcConnectorConfig) {
     this.apiKey = (cfg.apiKey ?? '').trim();
+    this.explicitBaseUrl = Boolean(cfg.baseUrl?.trim());
     this.baseUrl = (cfg.baseUrl?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, '');
     this.callerName = cfg.callerName?.trim() || undefined;
     this.dealerAccountConfirmed = cfg.dealerAccountConfirmed ?? true;
@@ -187,10 +191,12 @@ export class HlcSupplierConnector implements SupplierConnector {
     if (!this.apiKey) throw new NotConfiguredError('HLC', ['HLC_API_KEY']);
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<{ data: T; headers: Headers }> {
-    this.ensureConfigured();
+  private async sendOnce(url: string, init: RequestInit, mode: 'bearer_apikey' | 'apikey_header'): Promise<Response> {
+    const authHeaders: Record<string, string> = mode === 'apikey_header'
+      ? { ApiKey: this.apiKey }
+      : { Authorization: `ApiKey ${this.apiKey}` };
     const headers: Record<string, string> = {
-      Authorization: `ApiKey ${this.apiKey}`,
+      ...authHeaders,
       Accept: 'application/json',
       language: 'en',
       ...(this.callerName ? { callerName: this.callerName } : {}),
@@ -199,24 +205,45 @@ export class HlcSupplierConnector implements SupplierConnector {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
-      const res = await this.fetchFn(`${this.baseUrl}${path}`, {
+      return await this.fetchFn(url, {
         ...init,
         headers,
         signal: init.signal ?? controller.signal,
       });
-      if (res.status === 429 || res.status >= 500) {
-        const retryAfter = Number(res.headers.get('retry-after')) || undefined;
-        throw new RetryableError(`HLC API ${res.status} on ${path}`, retryAfter ? retryAfter * 1000 : undefined);
-      }
-      if (!res.ok) {
-        throw new Error(`HLC API HTTP ${res.status} on ${path}`);
-      }
-      const text = await res.text();
-      const data = text ? (JSON.parse(text) as T) : (null as T);
-      return { data, headers: res.headers };
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<{ data: T; headers: Headers }> {
+    this.ensureConfigured();
+    let res = await this.sendOnce(`${this.baseUrl}${path}`, init, this.authHeaderMode);
+    if (res.status === 401 && !this.explicitBaseUrl) {
+      const candidates: { base: string; mode: 'bearer_apikey' | 'apikey_header' }[] = [
+        { base: US_BASE_URL, mode: 'bearer_apikey' },
+        { base: DEFAULT_BASE_URL, mode: 'apikey_header' },
+        { base: US_BASE_URL, mode: 'apikey_header' },
+      ];
+      for (const c of candidates) {
+        const alt = await this.sendOnce(`${c.base}${path}`, init, c.mode);
+        if (alt.ok) {
+          this.baseUrl = c.base;
+          this.authHeaderMode = c.mode;
+          res = alt;
+          break;
+        }
+      }
+    }
+    if (res.status === 429 || res.status >= 500) {
+      const retryAfter = Number(res.headers.get('retry-after')) || undefined;
+      throw new RetryableError(`HLC API ${res.status} on ${path}`, retryAfter ? retryAfter * 1000 : undefined);
+    }
+    if (!res.ok) {
+      throw new Error(`HLC API HTTP ${res.status} on ${path}`);
+    }
+    const text = await res.text();
+    const data = text ? (JSON.parse(text) as T) : (null as T);
+    return { data, headers: res.headers };
   }
 
   async health(): Promise<ConnectorHealth> {

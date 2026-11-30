@@ -1,0 +1,86 @@
+/* Printable operator manuals (UBC Commerce Hub + UBC Shopify Store).
+   Rendered to Letter PDF by scripts/build-manuals.mjs. Keep in sync with the interactive walkthroughs. */
+:root{
+  --navy:#14202D; --ink:#1f2933; --muted:#52606d; --line:#e1e6ec;
+  --green:#15803D; --green-l:#ecfdf3; --green-b:#86efac;
+  --red:#E04F33; --red-l:#fff4f1; --blue:#2563eb; --blue-l:#eef4ff; --gold:#b7791f; --gold-l:#fff8e6;
+}
+@page{size:Letter;margin:0.36in 0.42in 0.62in}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Segoe UI",Inter,system-ui,-apple-system,Roboto,sans-serif;font-size:11.4px;line-height:1.5;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+b,strong{font-weight:700}
+code{font-family:Consolas,ui-monospace,"DejaVu Sans Mono",monospace;font-size:10.5px;background:#eef2f6;border-radius:4px;padding:1px 5px;color:var(--navy)}
+a{color:var(--blue);text-decoration:none}
+
+/* cover header */
+.cover{background:var(--navy);color:#fff;border-radius:12px;padding:16px 20px 14px;position:relative;margin-bottom:16px}
+.cover .kick{font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#93c5fd}
+.cover h1{font-family:"Segoe UI Black","Segoe UI",Inter,sans-serif;font-weight:900;font-size:24px;letter-spacing:-.01em;margin:4px 0 6px;line-height:1.15}
+.cover .sub{font-size:12px;color:#dbe4ee}
+.cover .by{font-size:10.5px;color:#9fb3c8;margin-top:6px}
+.cover .by a{color:#93c5fd}
+.cover .pill{position:absolute;right:18px;top:16px;background:var(--red);color:#fff;font-weight:700;font-size:10.5px;border-radius:999px;padding:5px 12px}
+
+/* sections */
+h2.sec{font-family:"Segoe UI Black","Segoe UI",Inter,sans-serif;font-weight:900;font-size:17px;color:var(--navy);margin:14px 0 10px;padding-bottom:6px;border-bottom:1.5px solid var(--line);letter-spacing:-.01em}
+h2.sec .new{font-family:"Segoe UI",Inter,sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;background:var(--green);color:#fff;border-radius:999px;padding:2px 8px;margin-left:8px;vertical-align:3px}
+.pb{break-before:page}
+.keep{break-inside:avoid}
+p{margin:0 0 8px}
+
+/* flow boxes */
+.flow{display:grid;grid-template-columns:1fr 26px 1fr 26px 1fr;align-items:stretch;margin-bottom:10px}
+.flow .arr{display:grid;place-items:center;color:#8a99a8;font-size:15px}
+.fbox{border:1.5px solid #cfd8e3;border-radius:8px;padding:9px 11px;background:#f8fafc}
+.fbox .k{font-size:9.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.fbox h4{margin:3px 0 4px;font-size:12.5px;color:var(--navy)}
+.fbox p{margin:0;font-size:11px;line-height:1.45}
+.fbox.hub{border-color:var(--red);background:var(--red-l)}.fbox.hub .k{color:var(--red)}
+.fbox.store{border-color:var(--green);background:var(--green-l)}.fbox.store .k{color:var(--green)}
+
+/* callouts */
+.callout{border-left:3px solid var(--blue);background:var(--blue-l);border-radius:0 8px 8px 0;padding:9px 14px;margin:10px 0}
+.callout h4{margin:0 0 4px;font-size:11.5px;color:var(--navy);font-family:"Segoe UI Black","Segoe UI",Inter,sans-serif;font-weight:900}
+.callout ul{margin:2px 0 0;padding-left:18px}.callout li{margin:2px 0}
+.callout p:last-child{margin:0}
+.callout.red{border-color:var(--red);background:var(--red-l)}
+.callout.green{border-color:var(--green);background:var(--green-l)}
+.callout.gold{border-color:#e0b43c;background:var(--gold-l)}
+
+/* screenshots */
+figure.shot{margin:8px 0 10px;break-inside:avoid}
+figure.shot img{display:block;width:100%;border:1px solid #d6dce3;border-radius:8px}
+figure.shot.narrow img{width:72%;margin:0 auto}
+figcaption{font-size:10.5px;color:var(--muted);margin-top:5px;line-height:1.55}
+figcaption .tag,.tag{display:inline-block;background:var(--navy);color:#fff;font-size:8.5px;font-weight:800;letter-spacing:.12em;border-radius:4px;padding:2px 6px;margin-right:6px;vertical-align:1px}
+.n{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:var(--green);color:#fff;font-size:9px;font-weight:800;vertical-align:-3px;margin:0 3px 0 2px}
+
+/* reference cards */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+.cards.c3{grid-template-columns:repeat(3,1fr)}
+.cards.c4{grid-template-columns:repeat(4,1fr)}
+.card{border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#fff;break-inside:avoid}
+.card .k{font-size:9.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--red)}
+.card h3{margin:2px 0 4px;font-size:12.5px;color:var(--navy)}
+.card p{margin:0;font-size:11px}
+.card.g{border-color:var(--green-b);background:var(--green-l)}.card.g .k{color:var(--green)}
+.card.y{border-color:#f2d27a;background:var(--gold-l)}.card.y .k{color:var(--gold)}
+.card.r{border-color:#f5b4a5;background:var(--red-l)}
+.card.b{border-color:#bcd3f7;background:var(--blue-l)}.card.b .k{color:var(--blue)}
+.card.m .k{color:var(--muted)}
+
+/* steps */
+ol.steps{margin:4px 0 10px;padding-left:20px}
+ol.steps li{margin:3px 0}
+
+/* tables */
+table.t{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:11px}
+table.t th{background:var(--navy);color:#fff;text-align:left;font-size:10px;font-weight:700;padding:6px 9px}
+table.t td{border-bottom:1px solid var(--line);padding:6px 9px;vertical-align:top}
+table.t tr{break-inside:avoid}
+table.t td:first-child{font-weight:700;color:var(--navy)}
+.badge{display:inline-block;font-size:9.5px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.g{background:#cdfee1;color:#0c5132}.badge.y{background:#fff1c2;color:#5e4200}.badge.r{background:#fde4de;color:#8a2a17}.badge.b{background:#e0f0ff;color:#00527c}.badge.m{background:#e8edf3;color:var(--navy)}
+
+.foot2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}

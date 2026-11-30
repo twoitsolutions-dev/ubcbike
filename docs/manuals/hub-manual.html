@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UBC Commerce Hub — Operator Guide</title>
+<link rel="stylesheet" href="manual.css">
+</head>
+<body>
+
+<header class="cover">
+  <div class="kick">University Bicycle Center · Since 1972</div>
+  <h1>UBC Commerce Hub — Operator Guide</h1>
+  <div class="sub">Quick visual reference for <b>https://ubc-hub.twoitsolutions.com</b> · Screens captured November 19, 2026</div>
+  <div class="by">Updated November 30, 2026 · Built by <b>TwoIT Solutions LLC</b> · <a href="https://www.twoitsolutions.com">www.twoitsolutions.com</a></div>
+  <span class="pill">Live Store Guide</span>
+</header>
+
+<!-- ================= 1 ================= -->
+<h2 class="sec">1. How Everything Connects</h2>
+<div class="flow">
+  <div class="fbox"><div class="k">Sources</div><h4>Lightspeed R-Series</h4>
+    <p>Read-only stock &amp; prices<br><b>Vendor Catalogs:</b> JBI (live), HLC, QBP, Specialized: cost, MAP &amp; warehouse stock</p></div>
+  <div class="arr">→</div>
+  <div class="fbox hub"><div class="k">The Hub</div><h4>UBC Commerce Hub</h4>
+    <p>Rules · MAP · Links · Promos<br>Single control center for pricing, matching, sync &amp; orders</p></div>
+  <div class="arr">⇄</div>
+  <div class="fbox store"><div class="k">Online Store</div><h4>Shopify</h4>
+    <p><code>ubcbike.myshopify.com</code><br>Price &amp; stock every 15 min · orders back to the Hub · catalog owned by Workstand</p></div>
+</div>
+
+<div class="callout red keep">
+  <h4>Built-In Safety Rules</h4>
+  <ul>
+    <li><b>Lightspeed is Read-Only:</b> the Hub reads Tampa &amp; Alafia inventory and prices every 15 minutes — it never alters your POS registers.</li>
+    <li><b>Workstand owns the Shopify catalog:</b> the Hub runs in <b>update-only</b> mode. Its sync updates price &amp; stock on products Workstand already has.</li>
+    <li><b>MAP Protection:</b> Minimum Advertised Price (MAP) and minimum margin floors are enforced automatically before any promo publishes.</li>
+    <li><b>Human Approval:</b> promotions, supplier Purchase Orders and any match that isn't exact always wait for your approval.</li>
+  </ul>
+</div>
+
+<figure class="shot">
+  <img src="img/hub-connections.jpg" alt="Settings &amp; Sync, Connections tab">
+  <figcaption><span class="tag">SCREENSHOT</span><b>Settings &amp; Sync → Connections</b> (captured Nov 19): <span class="n">1</span>Shopify connected · <span class="n">2</span>Lightspeed connected, read-only (writes disabled) · <span class="n">3</span>supplier cards. JBI has gone live since this capture; see section 4 for each supplier's current status.</figcaption>
+</figure>
+
+<div class="callout keep">
+  <h4>Quick Start Tip</h4>
+  <p>Bookmark <code>https://ubc-hub.twoitsolutions.com</code>. If you ever want an interactive walkthrough right inside the app, open <b>Help &amp; Guides</b> at the bottom of the left sidebar.</p>
+</div>
+
+<!-- ================= 2 ================= -->
+<h2 class="sec pb">2. Hub Sidebar — What Every Section Does</h2>
+<figure class="shot">
+  <img src="img/hub-sidebar.jpg" alt="Hub dashboard with numbered sidebar">
+  <figcaption><span class="tag">SCREENSHOT</span>The green numbers on the left sidebar match the 8 reference cards below.</figcaption>
+</figure>
+<div class="cards">
+  <div class="card"><div class="k"><span class="n">1</span> Overview</div><h3>Dashboard</h3><p>Your daily summary: in-store stock, items synced online, special orders, active/scheduled promos, and live status of background sync jobs.</p></div>
+  <div class="card"><div class="k"><span class="n">2</span> Inventory</div><h3>Item Search</h3><p>Search your entire Lightspeed + supplier catalog by <b>Name, SKU, UPC, MPN, Brand, Category</b> (now including <b>Trikes</b>) <b>or Store Stock</b>. Includes <i>Stock by Store</i> and <i>Margins &amp; MAP</i> tabs. <b>Clear</b> resets every filter at once.</p></div>
+  <div class="card"><div class="k"><span class="n">3</span> Inventory</div><h3>Special Orders</h3><p>Tracks Shopify customer orders that need in-store allocation or supplier ordering. Review and approve orders before purchasing.</p></div>
+  <div class="card"><div class="k"><span class="n">4</span> Inventory</div><h3>Purchase Orders</h3><p>Draft and approved supplier orders grouped by vendor, with <b>Shared SKU protection</b> so customer-reserved units aren't double-counted.</p></div>
+  <div class="card"><div class="k"><span class="n">5</span> Inventory</div><h3>Vendor Catalogs</h3><p>Supplier catalogs (<b>JBI live</b>; HLC, QBP and Specialized ready) and the <b>Item Matching Review Queue</b>. Supplier warehouse stock is always kept separate from physical store stock.</p></div>
+  <div class="card"><div class="k"><span class="n">6</span> Inventory</div><h3>UPC Matches</h3><p>Links Lightspeed items to Shopify products. <b>Exact</b> UPC / MPN / SKU matches are approved automatically; <b>supplier-bridged</b> matches wait in <b>Pending</b> for you (section 3).</p></div>
+  <div class="card"><div class="k"><span class="n">7</span> Pricing &amp; System</div><h3>Promotions / Price Rules</h3><p>Create targeted discounts using Brand/Category dropdowns or the Specific Product Picker (Name, UPC, SKU). Always previews MAP &amp; margins first, with 1-click price restore.</p></div>
+  <div class="card"><div class="k"><span class="n">8</span> Pricing &amp; System</div><h3>Settings &amp; Sync</h3><p>Configure margin guardrails (minimum margin 15%), view Connections health (Shopify, Lightspeed, Suppliers), trigger manual syncs, and inspect Activity &amp; Logs.</p></div>
+</div>
+<div class="callout green keep">
+  <h4>Physical Stock vs. Supplier Stock</h4>
+  <p>The Hub <b>never adds</b> in-store physical inventory and supplier warehouse stock together. Customers always see exact Tampa &amp; Alafia availability separately from special-order warehouse availability.</p>
+</div>
+
+<!-- ================= 3 ================= -->
+<h2 class="sec pb">3. How Hub Matching Works <span class="new">New</span></h2>
+<p>Matching connects the same product across <b>Lightspeed</b>, <b>Shopify</b> and <b>supplier catalogs</b>. The rule behind everything: <b>nothing is linked on a guess</b>. Anything that isn't an exact match waits for a person.</p>
+
+<div class="cards c3">
+  <div class="card g"><div class="k">Lightspeed</div><h3>Read-only, never modified</h3><p>The Hub reads items, prices and Tampa / Alafia stock. It never writes to your POS.</p></div>
+  <div class="card b"><div class="k">Workstand</div><h3>Owns the Shopify catalog</h3><p>The Hub runs in <b>update-only</b> mode (<code>update_only</code>): its sync updates price &amp; stock on products Workstand already has.</p></div>
+  <div class="card m"><div class="k">Review queues</div><h3>Only real, active items</h3><p><b>Archived</b> Lightspeed items and variants <b>deleted from Workstand</b> are left out of every review queue.</p></div>
+</div>
+
+<h3 style="font-size:13px;color:var(--navy);margin:12px 0 2px">UPC Matches <code>#/upc-matches</code> — Lightspeed ↔ Shopify</h3>
+<table class="t">
+  <tr><th style="width:26%">Type of match</th><th style="width:18%">What the Hub does</th><th>What you do</th></tr>
+  <tr><td>Exact <b>UPC</b>, <b>MPN</b> or <b>SKU</b><br><span style="font-weight:400;color:var(--muted)">Same code in Lightspeed and Shopify</span></td><td><span class="badge g">Auto-approved</span></td><td>Nothing. Filter the list any time to inspect links, or click <b>Find matches now</b>.</td></tr>
+  <tr><td>Supplier-bridged<br><span style="font-weight:400;color:var(--muted)">A vendor catalog (e.g. JBI) ties the MPN/SKU to a UPC</span></td><td><span class="badge y">Always Pending</span></td><td>Read the <b>Note</b> (it shows the bridging code), compare the <b>title</b> and <b>price</b> on both sides, then click <b>Approve</b> or <b>Reject</b>.</td></tr>
+</table>
+
+<h3 style="font-size:13px;color:var(--navy);margin:12px 0 2px">Vendor Catalogs <code>#/suppliers</code> — Lightspeed ↔ supplier catalogs</h3>
+<table class="t">
+  <tr><th style="width:26%">Type of match</th><th style="width:18%">What the Hub does</th><th>What you do</th></tr>
+  <tr><td>Exact <b>UPC</b> or <b>MPN</b></td><td><span class="badge g">Linked automatically</span></td><td>Nothing. The link tracks supplier <b>cost</b> and <b>warehouse stock</b>. Example: JBI's 21,465-item FTP/API catalog.</td></tr>
+  <tr><td>Partial match<br><span style="font-weight:400;color:var(--muted)">Same brand, similar MPN or title</span></td><td><span class="badge y">Review Queue</span></td><td>Open the <b>Item Matching Review Queue</b> and click <b>Approve</b> or <b>Reject</b>. These matches never touch Shopify.</td></tr>
+  <tr><td>Promote Unmatched</td><td><span class="badge r">Turned off</span></td><td>Disabled while Workstand owns the Shopify catalog, so supplier items can't create new store products.</td></tr>
+</table>
+
+<div class="callout green keep">
+  <h4>Supplier stock is never mixed in</h4>
+  <p>Linking an item to a supplier only adds cost and warehouse information. Supplier stock is <b>never summed</b> with Tampa / Alafia physical stock.</p>
+</div>
+
+<!-- ================= 4 ================= -->
+<div class="keep">
+<h2 class="sec">4. Supplier Connections <span class="new">New</span></h2>
+<p>Suppliers are managed in <b>Vendor Catalogs</b> (<code>#/suppliers</code>) and their health shows in <b>Connections</b> (<code>#/integrations</code>).</p>
+<table class="t keep">
+  <tr><th style="width:18%">Supplier</th><th style="width:16%">Status</th><th style="width:30%">How it connects</th><th>Notes</th></tr>
+  <tr><td>JBI</td><td><span class="badge g">Live</span></td><td>API v3 + FTP catalog: <code>inv_mast.txt</code> (items) and <code>inv_loc.txt</code> (warehouse stock)</td><td>Click <b>Sync API</b> in Vendor Catalogs to refresh cost and stock now.</td></tr>
+  <tr><td>HLC</td><td><span class="badge y">Ready</span></td><td>REST API v4.1 connector</td><td>Switches on as soon as HLC's production API key is added.</td></tr>
+  <tr><td>Specialized</td><td><span class="badge m">Ready</span></td><td>CSV/TSV import or API credentials</td><td>Same matching rules as every supplier (section 3).</td></tr>
+  <tr><td>QBP</td><td><span class="badge m">Ready</span></td><td>CSV/TSV import or API credentials</td><td>Same matching rules as every supplier (section 3).</td></tr>
+</table>
+</div>
+
+<!-- ================= 5 ================= -->
+<h2 class="sec pb">5. Key Workflow: Publishing Products to Shopify</h2>
+<ol class="steps">
+  <li><span class="n">1</span> Select the item(s) in <b>Item Search</b>.</li>
+  <li><span class="n">2</span> <b>Already in Shopify?</b> Click <b>Publish</b> → sets it Active immediately.</li>
+  <li><span class="n">3</span> <b>Not in Shopify yet (or no UPC)?</b> Click <b>Create in Shopify…</b></li>
+  <li><span class="n">4</span> Keep <b>Publish live in Shopify right away (Active)</b> checked (or uncheck to save as <b>Draft</b> while adding photos).</li>
+  <li><span class="n">5</span> Click <b>Create &amp; sync to Shopify</b>. The Hub links it directly by Shopify Variant ID so price and stock stay synced without needing a GS1 UPC.</li>
+</ol>
+<figure class="shot">
+  <img src="img/hub-items-selected.jpg" alt="Item Search with one item selected">
+  <figcaption><span class="tag">SCREENSHOT</span>Steps 1–3 · example item <code>2100000511648</code> (no UPC) selected in Item Search.</figcaption>
+</figure>
+<figure class="shot">
+  <img src="img/hub-create-modal.jpg" alt="Create Shopify product window">
+  <figcaption><span class="tag">SCREENSHOT</span>Steps 4–5 · the real <b>Create Shopify product</b> window in the Hub.</figcaption>
+</figure>
+<div class="callout keep">
+  <h4>Tip: Single Item vs. Matrix (Sizes / Colors)</h4>
+  <p>When selecting multiple sizes/colors of the same model in Item Search, you can choose <b>Create Matrix in Shopify…</b> to group them as variants under one product, or <b>Create Separate in Shopify…</b> to publish each as its own listing.</p>
+</div>
+
+<!-- ================= 6 ================= -->
+<h2 class="sec pb">6. Running Promotions Safely</h2>
+<ol class="steps">
+  <li>Open <b>Promotions / Price Rules</b> → <b>+ New promotion</b> (or start from a template: Online Promo, Black Friday, Holiday, Clearance).</li>
+  <li><span class="n">1</span> Choose where it applies: <b>Online Store Only (Shopify)</b>. In-store Lightspeed prices stay untouched.</li>
+  <li><span class="n">2</span> Choose products: <b>Brand / Category</b> dropdowns or <b>Pick Specific Products</b> (Name, UPC, SKU).</li>
+  <li><span class="n">3</span> Check the <b>Promotion Summary</b> (protection: MAP + 15% min. margin) and click <b>Preview impact</b>. A preview never changes live prices. Then approve.</li>
+  <li>To end it: open the active promotion → click <b>Restore original prices</b>.</li>
+</ol>
+<figure class="shot">
+  <img src="img/hub-new-promo.jpg" alt="New promotion screen">
+  <figcaption><span class="tag">SCREENSHOT</span>The real <b>New promotion</b> screen with live product count, MAP protection, and <b>Preview impact</b>.</figcaption>
+</figure>
+<figure class="shot">
+  <img src="img/hub-promos.jpg" alt="Promotions and price rules list">
+  <figcaption><span class="tag">SCREENSHOT</span><b>Promotions &amp; Price Rules</b>: <b>+ New promotion</b> and the list where you open a promotion to restore prices.</figcaption>
+</figure>
+
+<!-- ================= 7 ================= -->
+<h2 class="sec pb">7. Recent Hub &amp; Storefront Improvements <span class="new">New</span></h2>
+<div class="cards">
+  <div class="card g"><div class="k">Item Search · #/products</div><h3>Clear resets everything</h3><p>The <b>Clear</b> button now resets <b>all</b> active filters: the search box, category / brand / vendor chips, price &amp; margin inputs, availability and web status.</p></div>
+  <div class="card b"><div class="k">Catalog</div><h3>New Trikes category</h3><p>A dedicated <b>Trikes</b> category in the Hub, and trikes get the <code>dept-trikes</code> tag in Shopify so they can have their own collection.</p></div>
+  <div class="card m"><div class="k">Connections · #/integrations</div><h3>Sessions refresh by themselves</h3><p>If a Hub tab was open a long time, <b>Sync POS Now</b> and <b>Push Ready Updates</b> now refresh your session automatically instead of failing. No need to reload the page.</p></div>
+  <div class="card y"><div class="k">Online store</div><h3>Simple stock labels</h3><p>Product pages no longer show exact stock numbers: <b>1</b> unit left shows <b>"Low stock"</b>; <b>2 or more</b> shows <b>"In stock"</b>.</p></div>
+</div>
+
+<!-- ================= 8 ================= -->
+<h2 class="sec">8. Quick Cheat Sheet</h2>
+<table class="t">
+  <tr><th style="width:31%">Task</th><th style="width:21%">Where to Go</th><th>Steps</th></tr>
+  <tr><td>Publish an item already in Shopify</td><td>Item Search</td><td>Select item(s) → click <b>Publish</b></td></tr>
+  <tr><td>Publish a Lightspeed item not in Shopify yet</td><td>Item Search</td><td>Select item(s) → <b>Create in Shopify…</b> → <b>Create &amp; sync to Shopify</b></td></tr>
+  <tr><td>Reset all search filters</td><td>Item Search</td><td>Click <b>Clear</b></td></tr>
+  <tr><td>Check UPC links for Shopify items</td><td>UPC Matches</td><td>Exact UPC / MPN / SKU matches are approved automatically → filter to inspect, or click <b>Find matches now</b></td></tr>
+  <tr><td>Review a Pending (supplier-bridged) match</td><td>UPC Matches</td><td>Filter <b>Pending</b> → read the <b>Note</b> → compare title &amp; price → <b>Approve</b> or <b>Reject</b></td></tr>
+  <tr><td>Approve a partial supplier match</td><td>Vendor Catalogs</td><td><b>Item Matching Review Queue</b> → <b>Approve</b> or <b>Reject</b> (never touches Shopify)</td></tr>
+  <tr><td>Refresh JBI cost &amp; warehouse stock</td><td>Vendor Catalogs</td><td>JBI → <b>Sync API</b></td></tr>
+  <tr><td>Put a brand or specific SKU/UPC on sale</td><td>Promotions / Price Rules</td><td><b>+ New promotion</b> → Brand dropdown or Pick Specific Products → <b>Preview impact</b> → <b>Approve</b></td></tr>
+  <tr><td>End a promotion and revert prices</td><td>Promotions / Price Rules</td><td>Open active promotion → click <b>Restore original prices</b></td></tr>
+  <tr><td>Check Lightspeed / Shopify sync health</td><td>Settings &amp; Sync</td><td>Open <b>Connections</b> or <b>Activity &amp; Logs</b>. <b>Sync POS Now</b> / <b>Push Ready Updates</b> recover an expired session on their own.</td></tr>
+</table>
+
+<figure class="shot keep">
+  <img src="img/hub-settings-rules.jpg" alt="Settings and Sync, Pricing and Stock Rules">
+  <figcaption><span class="tag">SCREENSHOT</span><b>Settings &amp; Sync → Pricing &amp; Stock Rules:</b> minimum margin 15%, warning 25%, MAP cannot be disabled.</figcaption>
+</figure>
+
+<div class="foot2 keep">
+  <div class="card"><div class="k">Interactive Help</div><h3>Need a Click-Through Refresher?</h3><p>Open <b>Help &amp; Guides</b> in the Hub sidebar at any time to launch the interactive walkthroughs or download the latest PDF manuals for Hub, Shopify Store, and Metaobjects.</p></div>
+  <div class="card"><div class="k">Platform &amp; Support</div><h3>Built by TwoIT Solutions LLC</h3><p>University Bicycle Center · Tampa &amp; Alafia River State Park.<br>Custom Commerce Hub &amp; Shopify Integration · <a href="https://www.twoitsolutions.com"><b>www.twoitsolutions.com</b></a></p></div>
+</div>
+
+</body>
+</html>

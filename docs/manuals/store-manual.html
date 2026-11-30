@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UBC Shopify Store — Operator Guide</title>
+<link rel="stylesheet" href="manual.css">
+</head>
+<body>
+
+<header class="cover">
+  <div class="kick">University Bicycle Center · Online Store</div>
+  <h1>UBC Shopify Store — Operator Guide</h1>
+  <div class="sub">Live Store: <b>https://ubcbike.myshopify.com</b> · Theme: <b>UBC Dawn V34</b> · Screens captured November 19, 2026</div>
+  <div class="by">Updated November 30, 2026 · Built by <b>TwoIT Solutions LLC</b> · <a href="https://www.twoitsolutions.com">www.twoitsolutions.com</a></div>
+  <span class="pill">Shopify Admin Guide</span>
+</header>
+
+<!-- ================= 1 ================= -->
+<h2 class="sec">1. Storefront Layout &amp; Navigation Map</h2>
+<div class="callout">
+  <p><b>Top bar:</b> Deals &amp; New | Shop All (Products Only) | Service | Rentals | Maps &amp; Trails | Buyer's Guide | About UBC | Financing | Locations | Contact</p>
+</div>
+<figure class="shot narrow">
+  <img src="img/store-home.jpg" alt="Live store home page">
+  <figcaption><span class="tag">SCREENSHOT</span><span class="n">1</span>Top bar · <span class="n">2</span>Shop All mega-menu: Bikes &amp; E-Bikes · Gear &amp; Apparel (Helmets, Shoes) · Parts, Tires, Tubes &amp; Care · <span class="n">3</span>EN / ES switcher in the header · <span class="n">4</span>live Ikeono webchat bottom-right, with safe spacing so it never covers a price.</figcaption>
+</figure>
+<figure class="shot narrow">
+  <img src="img/store-collection.jpg" alt="Bikes and E-Bikes collection page">
+  <figcaption><span class="tag">SCREENSHOT</span><b>Collection pages:</b> <span class="n">5</span>Tampa &amp; Alafia in-stock filter · <span class="n">6</span>contextual left filters (Brand, Price, Sort, departments) · <span class="n">7</span>white product cards (<code>#FFFFFF</code>).</figcaption>
+</figure>
+
+<!-- ================= 2 ================= -->
+<h2 class="sec pb">2. Shopify Admin — What Each Area Controls</h2>
+<div class="cards">
+  <div class="card"><div class="k">Products</div><h3>Photos, Descriptions &amp; Status</h3>
+    <p>Use <b>Shopify Admin → Products</b> to upload photos, edit descriptions, or organize media on products you created from the Hub.<br><i>Note: leave price &amp; inventory to the Hub (synced automatically from Lightspeed).</i></p>
+    <figure class="shot"><img src="img/admin-product.jpg" alt="Product page in Shopify Admin"></figure></div>
+  <div class="card"><div class="k">Products → Collections</div><h3>Automatic Smart Collections</h3>
+    <p>Collections fill automatically using rules (<code>Inventory &gt; 0</code> + department tags like <code>dept-bikes</code> or <code>dept-trikes</code>, or store tags <code>ubc-tampa-stock</code> / <code>ubc-alafia-stock</code>). You never have to add products manually.</p>
+    <figure class="shot"><img src="img/admin-collections.jpg" alt="Collections list"></figure></div>
+  <div class="card"><div class="k">Online Store → Pages</div><h3>Editable Store Pages</h3>
+    <p>All pages live in <b>Pages</b> (About Us, Service, Financing, Locations, Contact Us, Buyer's Guide, Maps &amp; Trails, Our Story, Rentals). Edits stay safe across theme updates.</p>
+    <figure class="shot"><img src="img/admin-pages.jpg" alt="Pages list"></figure></div>
+  <div class="card"><div class="k">Orders &amp; Settings</div><h3>Orders, Payments &amp; Checkout</h3>
+    <p>Shopify captures customer checkout &amp; sends orders directly to the Hub's <b>Special Orders</b> queue. Configure payments (Shopify Payments, Affirm, etc.) in <b>Settings → Payments</b>.</p>
+    <figure class="shot"><img src="img/admin-payments.jpg" alt="Payments settings"></figure></div>
+</div>
+<p style="font-size:10.5px;color:var(--muted)"><span class="tag">SCREENSHOTS</span>In the product screenshot: <span class="n">1</span>Description · <span class="n">2</span>Media (photos) · <span class="n">3</span>Status. The last digits of the payout account are blurred for security.</p>
+<div class="callout red keep">
+  <h4>Golden Rule: Shopify vs. Hub</h4>
+  <p>Edit <b>photos, descriptions, pages, and theme styling</b> in Shopify Admin. Manage <b>prices, sales/promos, and inventory publishing</b> in the UBC Commerce Hub so Lightspeed sync and MAP protection stay intact.</p>
+</div>
+
+<!-- ================= 3 ================= -->
+<h2 class="sec pb">3. How Smart Collections Work</h2>
+<div class="flow">
+  <div class="fbox"><div class="k">Shopify Product</div><p>Tags: <code>dept-*</code> + <code>ubc-tampa-stock</code><br><code>Inventory &gt; 0</code> (from Hub)</p></div>
+  <div class="arr">→</div>
+  <div class="fbox hub"><div class="k">Smart Collection Rules</div><p><code>VARIANT_INVENTORY &gt; 0</code><br>+ Dept Tag / Product Type</p></div>
+  <div class="arr">→</div>
+  <div class="fbox store"><div class="k">Live Collections</div><p>Bikes &amp; E-Bikes · Trikes · Helmets · Parts<br>UBC Tampa · UBC Alafia</p></div>
+</div>
+<figure class="shot">
+  <img src="img/admin-collection-rules.jpg" alt="Bikes and E-Bikes collection rules">
+  <figcaption><span class="tag">SCREENSHOT</span>The real <b>Bikes &amp; E-Bikes</b> collection: <span class="n">1</span>Match all conditions → Inventory stock is greater than <code>0</code> AND Tag is <code>dept-bikes</code> · <span class="n">2</span>98 items, filled automatically. A Trikes collection uses the same rule with <code>dept-trikes</code>.</figcaption>
+</figure>
+
+<!-- ================= 4 ================= -->
+<h2 class="sec">4. Editing Pages Without Breaking the Design</h2>
+<div class="callout green keep">
+  <p><b>Smart Section Sync:</b> key cards in <b>UBC Dawn V34</b> read your global Shopify Pages &amp; Metaobjects while keeping clean visual cards, logos, and Google Maps:</p>
+  <ul>
+    <li><b>Financing:</b> Acima, Synchrony, and Snap cards stay styled automatically from your Financing entries.</li>
+    <li><b>Bike Service &amp; Repair:</b> Level 1 Tune-Up ($100), Level 2 ($160), and Overhaul ($250) cards update live without touching HTML.</li>
+    <li><b>Locations &amp; About Us:</b> store cards (Tampa / Alafia) and guarantee/safety blocks stay cleanly formatted.</li>
+  </ul>
+</div>
+<div class="cards" style="align-items:start">
+  <figure class="shot" style="margin:0"><img src="img/store-financing.jpg" alt="Financing provider cards"><figcaption><span class="tag">SCREENSHOT</span>Live <code>/pages/financing</code> provider cards</figcaption></figure>
+  <figure class="shot" style="margin:0"><img src="img/store-service.jpg" alt="Service package cards"><figcaption><span class="tag">SCREENSHOT</span>Live <code>/pages/bike-service-repair</code> package cards</figcaption></figure>
+</div>
+
+<!-- ================= 5 ================= -->
+<h2 class="sec pb">5. What's New: Stock Labels &amp; Trikes <span class="new">New</span></h2>
+<p>Product pages no longer show exact stock numbers. The label follows the stock the Hub syncs from Lightspeed, so there is nothing to edit.</p>
+<table class="t keep">
+  <tr><th style="width:30%">Units in stock</th><th style="width:24%">Product page shows</th><th>Notes</th></tr>
+  <tr><td>2 or more</td><td><span class="badge g">In stock</span></td><td>The exact number is hidden.</td></tr>
+  <tr><td>1</td><td><span class="badge y">Low stock</span></td><td>Lets shoppers know to hurry, still without a number.</td></tr>
+  <tr><td>0 (sold out)</td><td><span class="badge m">Leaves collections</span></td><td>Smart collections only list items with <code>Inventory &gt; 0</code> (section 3).</td></tr>
+</table>
+<div class="cards keep">
+  <div class="card b"><div class="k">Trikes</div><h3>New <code>dept-trikes</code> tag</h3><p>Trikes now have their own <b>Trikes</b> category in the Hub and get the <code>dept-trikes</code> tag in Shopify. They keep <code>dept-bikes</code> too, so they still appear in Bikes &amp; E-Bikes.</p></div>
+  <div class="card g"><div class="k">Trikes collection</div><h3>Same rule as Bikes</h3><p>A Trikes smart collection uses <b>Match all conditions</b>: Inventory stock is greater than <code>0</code> AND Tag is <code>dept-trikes</code>.</p></div>
+</div>
+
+<!-- ================= 6 ================= -->
+<h2 class="sec">6. Quick Reference &amp; Owner Checklist</h2>
+<table class="t">
+  <tr><th style="width:30%">Task</th><th style="width:24%">Where to Do It</th><th>Notes</th></tr>
+  <tr><td>Add product photos &amp; descriptions</td><td>Shopify Admin → Products</td><td>Keep prices/stock managed by Lightspeed via the Hub</td></tr>
+  <tr><td>Run a sale / promo discount</td><td>UBC Commerce Hub → Promotions</td><td>Do not edit sale prices manually in Shopify so MAP &amp; auto-restore stay intact</td></tr>
+  <tr><td>Update Trail Maps content/images</td><td>Online Store → Pages</td><td>Edit Maps &amp; Trails and individual trail pages (Alafia, Balm-Boyette, Croom, etc.)</td></tr>
+  <tr><td>Configure Payments &amp; Financing Gateways</td><td>Shopify Admin → Settings → Payments</td><td>Acima, Synchrony, Snap, Freedom to Ride, Affirm</td></tr>
+  <tr><td>Customize Homepage sections</td><td>Online Store → Edit theme</td><td>Always edit <b>UBC Dawn V34</b> (Current Live Theme)</td></tr>
+  <tr><td>"Low stock" / "In stock" labels</td><td>Automatic (Hub stock sync)</td><td>1 unit → Low stock · 2 or more → In stock. Nothing to edit.</td></tr>
+  <tr><td>Show trikes in their own collection</td><td>Products → Collections</td><td>Rule: Inventory stock &gt; 0 AND Tag is <code>dept-trikes</code></td></tr>
+</table>
+<figure class="shot keep">
+  <img style="width:40%;margin:0 auto" src="img/admin-editor-home.jpg" alt="Theme editor on UBC Dawn V34">
+  <figcaption><span class="tag">SCREENSHOT</span><b>Online Store → Edit theme</b> on <b>UBC Dawn V34</b>: the homepage sections are listed on the left.</figcaption>
+</figure>
+<div class="foot2 keep">
+  <div class="card"><div class="k">Companion Guide</div><h3>Editing Service Prices, Hours &amp; Colors</h3><p>For step-by-step instructions on updating tune-up prices, Tampa/Alafia hours, Financing cards, Low Price Guarantee, and Theme colors without code, see the <b>Shopify Content &amp; Metaobjects Guide</b>.</p></div>
+  <div class="card"><div class="k">Platform &amp; Support</div><h3>Built by TwoIT Solutions LLC</h3><p>University Bicycle Center · Tampa &amp; Alafia River State Park.<br>Shopify Storefront &amp; UBC Dawn V34 Theme · <a href="https://www.twoitsolutions.com"><b>www.twoitsolutions.com</b></a></p></div>
+</div>
+
+</body>
+</html>

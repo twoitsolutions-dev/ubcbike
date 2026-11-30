@@ -39,7 +39,8 @@
     "theme:check": "node scripts/theme-check-fable.mjs",
     "led:render": "node scripts/render-led-hyperframes.mjs",
     "upc:link": "node --env-file-if-exists=.env scripts/link-shopify-store.mjs",
-    "upc:audit": "node --env-file-if-exists=.env scripts/audit-matrices-upc.mjs"
+    "upc:audit": "node --env-file-if-exists=.env scripts/audit-matrices-upc.mjs",
+    "manuals:build": "node scripts/build-manuals.mjs"
   },
   "dependencies": {
     "@types/node": "^22.20.5",

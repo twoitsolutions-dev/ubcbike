@@ -11126,20 +11126,30 @@ a.ubc-ws-pill {
 .ubc-pdp-specialist__hours { margin: 10px 0 0; font-size: 1.1rem; color: #64748b; }
 
 .ubc-pdp-trust-card {
-  margin: 14px 0;
+  margin: 14px 0 0;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  padding: 4px 14px;
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 .ubc-pdp-trust-row {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid #f1f5f9;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-right: 1px solid #f1f5f9;
 }
-.ubc-pdp-trust-row:last-child { border-bottom: none; }
+.ubc-pdp-trust-row:last-child { border-right: none; }
+@media (max-width: 640px) {
+  .ubc-pdp-trust-card { grid-template-columns: 1fr; padding: 4px 14px; gap: 0; }
+  .ubc-pdp-trust-row { flex-direction: row; text-align: left; align-items: flex-start; border-right: none; border-bottom: 1px solid #f1f5f9; padding: 12px 0; }
+  .ubc-pdp-trust-row:last-child { border-bottom: none; }
+}
 .ubc-pdp-trust-icon {
   width: 36px;
   height: 36px;

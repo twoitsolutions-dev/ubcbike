@@ -110,6 +110,7 @@ export function createHttpDriver() {
     decideUpc: (ids, decision) => req('POST', '/api/upc-review/decide', { ids, decision }),
     decideAllUpc: (decision, kind) => req('POST', '/api/upc-review/decide', { all: true, decision, kind: kind || undefined }),
     runUpcMatch: () => req('POST', '/api/upc-review/run', {}),
+    publishQbpMatches: (publishNow) => req('POST', '/api/shopify/publish-qbp-matches', { publishNow: publishNow !== false }),
     createShopifyProduct: (input) => req('POST', '/api/shopify/products/from-items', input),
     errors: () => req('GET', '/api/errors'),
     resolveError: (id) => req('POST', '/api/errors/' + id + '/resolve', {}),

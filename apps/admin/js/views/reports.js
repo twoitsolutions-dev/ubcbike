@@ -417,11 +417,31 @@ export async function renderReports(ctx) {
       }, '↻ Scan Shopify UPCs')
       : null;
 
+    const publishQbpBtn = ctx.api.publishQbpMatches && (!ctx.can || ctx.can('catalog.write'))
+      ? h('button.btn.sm.primary', {
+        type: 'button',
+        onclick: async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          btn.textContent = 'Publishing…';
+          try {
+            await ctx.api.publishQbpMatches(true);
+            toast('Publishing all in-stock QBP matches to Shopify in the background!', 'ok');
+          } catch (err) {
+            toast(err.message || 'Could not start QBP publish', 'bad');
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Publish QBP Matches → Shopify';
+          }
+        },
+      }, 'Publish QBP Matches → Shopify')
+      : null;
+
     const list = renderPaginatedCard({
       title: 'Unlinked In-Stock Lightspeed Items · UPC Check',
       meta: (r.needsScan ? 'Not scanned against Shopify yet — click Scan Shopify UPCs · ' : '') + (r.generatedAt ? dateTime(r.generatedAt) : ''),
       defaultSort: { key: 'onHand', dir: 'desc' },
-      toolbar: h('div.rep-filters', searchInput, reasonSel, brandSel, catSel, scanBtn),
+      toolbar: h('div.rep-filters', searchInput, reasonSel, brandSel, catSel, scanBtn, publishQbpBtn),
       getRows: () => rowsAll.filter((it) => {
         if (reasonFilter && it.reason !== reasonFilter) return false;
         if (brandFilter && it.brand !== brandFilter) return false;

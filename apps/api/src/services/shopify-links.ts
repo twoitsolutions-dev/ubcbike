@@ -39,11 +39,25 @@ export async function createShopifyProductFromItems(
   if (new Set(vals).size !== vals.length) problems.push(`Each item needs a different ${input.optionName} value`);
   if (problems.length) throw new HttpError(422, 'CANNOT_CREATE', 'Cannot create the product', { problems });
 
+  const qbpRes = await ctx.pool.query<{
+    variant_id: string; description: string | null; images: string[] | null; brand: string | null; category: string | null;
+  }>(
+    `SELECT DISTINCT ON (so.variant_id) so.variant_id, so.description, so.images, so.brand, so.category
+     FROM supplier_offers so
+     JOIN suppliers s ON s.id = so.supplier_id
+     WHERE so.company_id = $1 AND s.code = 'QBP' AND so.variant_id = ANY($2::uuid[])
+     ORDER BY so.variant_id, so.reported_at DESC`,
+    [companyId, input.variantIds],
+  );
+  const qbpFirst = qbpRes.rows[0] ?? null;
+
   const targetStatus = input.publishNow ? 'ACTIVE' : 'DRAFT';
   const created = await ctx.connectors.shopify.createDraftProductFromItems({
     title: input.title.trim(),
-    vendor: input.vendor.trim() || 'UBC',
-    productType: input.productType.trim() || 'Bikes',
+    vendor: input.vendor.trim() || qbpFirst?.brand || 'UBC',
+    productType: input.productType.trim() || qbpFirst?.category || 'Bikes',
+    ...(qbpFirst?.description ? { descriptionHtml: qbpFirst.description } : {}),
+    ...(Array.isArray(qbpFirst?.images) && qbpFirst.images.length ? { imageUrls: qbpFirst.images } : {}),
     status: targetStatus,
     variants: rows.rows.map((r) => ({
       sku: r.sku,
@@ -93,6 +107,173 @@ export async function createShopifyProductFromItems(
   await audit(ctx.pool, { companyId, userId, action: 'shopify.product_created_from_items', detail: { productId: created.productId, title: input.title, variants: linked.length } });
   const numericId = created.productId.split('/').pop();
   return { productId: created.productId, variants: linked.length, adminUrl: `https://${shop}/admin/products/${numericId}` };
+}
+
+/**
+ * Automated batch publisher: finds in-stock Lightspeed items that are NOT in Shopify yet
+ * (`Not in Shopify`) and match a QBP catalog item by UPC, then creates & publishes them
+ * in Shopify using QBP's photos, description, brand, and category + Lightspeed's price,
+ * Store ID (SKU), UPC, and physical stock. Runs in safe 40-item chunks and chains itself.
+ */
+export async function publishQbpMatchesJob(
+  ctx: AppContext,
+  companyId: string,
+  userId: string | null,
+  opts: { limit?: number; chainDepth?: number; publishNow?: boolean } = {},
+) {
+  if (ctx.config.env.SHOPIFY_SYNC_MODE !== 'update_only') {
+    return { skipped: 'Only available in update_only mode' };
+  }
+  if (ctx.config.mode === 'live' && !ctx.config.env.SHOPIFY_WRITES_ENABLED) {
+    return { skipped: 'SHOPIFY_WRITES_ENABLED is false' };
+  }
+  const shop = shopOf(ctx);
+  const limit = Math.min(100, Math.max(1, opts.limit ?? 40));
+  const chainDepth = opts.chainDepth ?? 0;
+  const publishNow = opts.publishNow !== false;
+
+  const r = await ctx.pool.query<{
+    id: string;
+    title: string;
+    sku: string;
+    upc: string;
+    price_cents: number;
+    compare_at_cents: number | null;
+    cost_cents: number | null;
+    brand: string;
+    category: string;
+    qbp_title: string | null;
+    qbp_brand: string | null;
+    qbp_category: string | null;
+    qbp_description: string | null;
+    qbp_images: string[] | null;
+  }>(
+    `SELECT DISTINCT ON (v.id)
+            v.id, COALESCE(NULLIF(v.title, ''), p.title) AS title, v.sku, v.upc,
+            v.price_cents, v.compare_at_cents, v.cost_cents,
+            COALESCE(p.brand, '') AS brand, COALESCE(p.category, '') AS category,
+            so.title AS qbp_title, so.brand AS qbp_brand, so.category AS qbp_category,
+            so.description AS qbp_description, so.images AS qbp_images
+     FROM variants v
+     JOIN products p ON p.id = v.product_id AND p.company_id = v.company_id
+     JOIN external_ids e ON e.company_id = v.company_id AND e.entity_type = 'variant' AND e.entity_id = v.id AND e.system = 'lightspeed_r'
+     JOIN supplier_offers so ON so.company_id = v.company_id AND so.variant_id = v.id
+     JOIN suppliers s ON s.id = so.supplier_id AND s.code = 'QBP'
+     WHERE v.company_id = $1
+       AND p.status <> 'hidden'
+       AND v.price_cents > 0
+       AND v.upc IS NOT NULL AND v.upc <> ''
+       AND COALESCE((SELECT sum(il.on_hand)::int FROM inventory_levels il WHERE il.variant_id = v.id), 0) > 0
+       AND NOT EXISTS (
+         SELECT 1 FROM shopify_variant_links l
+         WHERE l.company_id = v.company_id AND l.variant_id = v.id AND l.shop_domain = $2
+       )
+     ORDER BY v.id, (so.images IS NOT NULL AND jsonb_array_length(to_jsonb(so.images)) > 0) DESC, so.reported_at DESC
+     LIMIT $3`,
+    [companyId, shop, limit],
+  );
+
+  if (!r.rows.length) {
+    return { created: 0, errors: 0, chainedNext: false };
+  }
+
+  let createdCount = 0;
+  let errorCount = 0;
+  const createdVariantIds: string[] = [];
+
+  for (const row of r.rows) {
+    try {
+      const barcode = formatRetailBarcode(row.upc) ?? row.upc.trim();
+      const title = (row.qbp_title || row.title || row.sku).trim();
+      const vendor = (row.qbp_brand || row.brand || 'UBC').trim();
+      const productType = (row.qbp_category || row.category || 'Parts & Components').trim();
+      const imageUrls = Array.isArray(row.qbp_images) ? row.qbp_images.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
+
+      const created = await ctx.connectors.shopify.createDraftProductFromItems({
+        title,
+        vendor,
+        productType,
+        ...(row.qbp_description ? { descriptionHtml: row.qbp_description } : {}),
+        ...(imageUrls.length ? { imageUrls } : {}),
+        status: publishNow ? 'ACTIVE' : 'DRAFT',
+        variants: [{
+          sku: row.sku,
+          barcode,
+          priceCents: row.price_cents,
+          compareAtCents: row.compare_at_cents,
+          costCents: row.cost_cents,
+          optionValues: {},
+          availability: 'in_stock',
+          onHandQty: 0,
+        }] as never,
+      });
+
+      const sv = created.variants[0];
+      if (!sv) continue;
+
+      const compareAt = row.compare_at_cents && row.compare_at_cents > row.price_cents ? row.compare_at_cents : null;
+      await ctx.pool.query(
+        `INSERT INTO shopify_variant_links (company_id, shop_domain, variant_id, shopify_product_id, shopify_variant_id, shopify_inventory_item_id, match_method, last_price_cents, last_compare_at_cents)
+         VALUES ($1, $2, $3, $4, $5, $6, 'created_from_qbp', $7, $8)
+         ON CONFLICT (company_id, shop_domain, shopify_variant_id) DO NOTHING`,
+        [companyId, shop, row.id, created.productId, sv.variantId, sv.inventoryItemId, row.price_cents, compareAt],
+      );
+      await ctx.pool.query(
+        `INSERT INTO upc_link_proposals (company_id, shop_domain, kind, variant_id, shopify_variant_id, shopify_product_id, shopify_inventory_item_id,
+                                         shopify_title, shopify_price_cents, shopify_compare_at_cents, status, note, decided_by, decided_at)
+         VALUES ($1, $2, 'add', $3, $4, $5, $6, $7, $8, $9, 'approved', 'Auto-created from QBP catalog match', $10, now())`,
+        [companyId, shop, row.id, sv.variantId, created.productId, sv.inventoryItemId, title, row.price_cents, compareAt, userId],
+      );
+      createdVariantIds.push(row.id);
+      createdCount++;
+    } catch (err) {
+      errorCount++;
+      await logError(ctx.pool, {
+        companyId,
+        source: 'job:shopify.publish_qbp_matches',
+        message: (err as Error).message,
+        context: { variantId: row.id, sku: row.sku, upc: row.upc },
+      }).catch(() => {});
+    }
+  }
+
+  if (createdVariantIds.length) {
+    if (publishNow) {
+      await ctx.pool.query(
+        `UPDATE variants SET status = 'published', updated_at = now() WHERE company_id = $1 AND id = ANY($2::uuid[])`,
+        [companyId, createdVariantIds],
+      );
+    }
+    await ctx.pool.query(
+      `INSERT INTO outbound_sync_staging (company_id, variant_id, stream, decision, hold_reasons, shopify_payload, status, updated_at)
+       SELECT $1, vid, 'availability', 'ready_for_shopify', '[]'::jsonb, '{"trigger":"created_from_qbp"}'::jsonb, 'pending', now()
+       FROM unnest($2::uuid[]) AS vid
+       ON CONFLICT (company_id, variant_id, stream) DO UPDATE SET decision = 'ready_for_shopify', hold_reasons = '[]'::jsonb, status = 'pending', last_error = NULL, updated_at = now()`,
+      [companyId, createdVariantIds],
+    );
+    await enqueue(ctx.pool, { companyId, type: 'pipeline.flush_shopify', payload: { trigger: 'created_from_qbp' } });
+  }
+
+  let chainedNext = false;
+  if (r.rows.length === limit && chainDepth < 100 && createdCount > 0) {
+    await enqueue(ctx.pool, {
+      companyId,
+      type: 'shopify.publish_qbp_matches',
+      payload: { limit, chainDepth: chainDepth + 1, publishNow },
+      createdBy: userId ?? undefined,
+    });
+    chainedNext = true;
+  } else if (createdCount > 0) {
+    await enqueue(ctx.pool, { companyId, type: 'shopify.sync_tags', payload: { trigger: 'created_from_qbp' } });
+  }
+
+  await audit(ctx.pool, {
+    companyId,
+    userId,
+    action: 'shopify.qbp_matches_published',
+    detail: { created: createdCount, errors: errorCount, chainedNext, chainDepth },
+  });
+  return { created: createdCount, errors: errorCount, chainedNext };
 }
 
 /**

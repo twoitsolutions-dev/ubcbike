@@ -78,6 +78,7 @@ export interface ShopifyAdminPort {
   listVariants(cursor: string | null): Promise<{ variants: ShopifyVariantRecord[]; nextCursor: string | null }>;
   upsertProduct(input: ShopifyUpsertProductInput): Promise<ShopifyUpsertedProductResult>;
   updateVariantPrices(productId: string, updates: { variantId: string; priceCents: number; compareAtCents: number | null }[]): Promise<void>;
+  updateVariantInventoryPolicies(productId: string, updates: { variantId: string; inventoryPolicy: 'DENY' | 'CONTINUE' }[]): Promise<void>;
   /**
    * Explicit, human-initiated creation of ONE draft product whose variants are Lightspeed items
    * (e.g. the 4 colors of a bike). Allowed even when the catalog belongs to Workstand (update_only),
@@ -731,6 +732,21 @@ export class ShopifyAdminApi implements ShopifyAdminPort {
     }
   }
 
+  async updateVariantInventoryPolicies(productId: string, updates: { variantId: string; inventoryPolicy: 'DENY' | 'CONTINUE' }[]) {
+    type R = { productVariantsBulkUpdate: { userErrors: { field: string[]; message: string }[] } };
+    for (let i = 0; i < updates.length; i += 100) {
+      const chunk = updates.slice(i, i + 100);
+      const r = await this.client.mutate<R>(VARIANTS_BULK_UPDATE, {
+        productId,
+        variants: chunk.map((u) => ({
+          id: u.variantId,
+          inventoryPolicy: u.inventoryPolicy,
+        })),
+      });
+      assertNoUserErrors(r.productVariantsBulkUpdate.userErrors);
+    }
+  }
+
   async createAutomaticDiscount(input: { title: string; percentOff?: number; amountOffCents?: number; productIds: string[]; variantIds?: string[]; startsAt: string; endsAt: string | null }) {
     type RCreate = { discountAutomaticBasicCreate: { automaticDiscountNode: { id: string } | null; userErrors: { field: string[]; message: string }[] } };
     type RUpdate = { discountAutomaticBasicUpdate: { automaticDiscountNode: { id: string } | null; userErrors: { field: string[]; message: string }[] } };
@@ -1110,6 +1126,7 @@ export class MockShopifyAdmin implements ShopifyAdminPort {
     return this.upsertProduct({ ...input, existingProductId: null, status: 'DRAFT' });
   }
   async updateVariantPrices(productId: string, updates: unknown) { this.calls.push({ op: 'updateVariantPrices', args: { productId, updates } }); }
+  async updateVariantInventoryPolicies(productId: string, updates: unknown) { this.calls.push({ op: 'updateVariantInventoryPolicies', args: { productId, updates } }); }
   async getVariantPrices(variantIds: string[]) { this.calls.push({ op: 'getVariantPrices', args: { count: variantIds.length } }); return []; }
   async bulkReadVariants() { this.calls.push({ op: 'bulkReadVariants', args: null }); return 0; }
   async getProductsTagInfo(productIds: string[]) { this.calls.push({ op: 'getProductsTagInfo', args: { count: productIds.length } }); return []; }

@@ -833,11 +833,13 @@ export async function flushUpdateOnlyToShopify(
       leadTimeDays: number | null;
       clickAndCollectOnly: boolean;
     }[] = [];
+    const policyByProduct = new Map<string, { variantId: string; inventoryPolicy: 'DENY' | 'CONTINUE' }[]>();
     for (const raw of catRes.rows) {
       const item = rowToItem(raw as never);
       const qbpJbiOffers = item.offers.filter((o) => o.supplierCode === 'QBP' || o.supplierCode === 'JBI');
       const av = computeAvailability({ ...item, offers: qbpJbiOffers }, settings.availability);
       const clickAndCollectOnly = item.brand.toLowerCase() === 'specialized' && item.category.toLowerCase().includes('bike');
+      const policy: 'DENY' | 'CONTINUE' = av.shopify.inventoryPolicy === 'continue' ? 'CONTINUE' : 'DENY';
       for (const link of linksByVariant.get(item.id) ?? []) {
         availUpdates.push({
           variantId: link.shopify_variant_id,
@@ -845,6 +847,9 @@ export async function flushUpdateOnlyToShopify(
           leadTimeDays: av.shopify.leadTimeDays,
           clickAndCollectOnly,
         });
+        const pArr = policyByProduct.get(link.shopify_product_id) ?? [];
+        pArr.push({ variantId: link.shopify_variant_id, inventoryPolicy: policy });
+        policyByProduct.set(link.shopify_product_id, pArr);
       }
     }
     for (let i = 0; i < availUpdates.length; i += 25) {
@@ -854,6 +859,13 @@ export async function flushUpdateOnlyToShopify(
         availabilityUpdated += chunk.length;
       } catch (err) {
         await logError(ctx.pool, { companyId, source: 'pipeline:update_only_availability', message: (err as Error).message }).catch(() => {});
+      }
+    }
+    for (const [productId, updates] of policyByProduct) {
+      try {
+        await ctx.connectors.shopify.updateVariantInventoryPolicies(productId, updates);
+      } catch (err) {
+        await logError(ctx.pool, { companyId, source: 'pipeline:update_only_policy', message: (err as Error).message, context: { productId } }).catch(() => {});
       }
     }
   }

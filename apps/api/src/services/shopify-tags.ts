@@ -172,8 +172,8 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
   }
 
   const settings = await getSettings(ctx.pool, companyId);
-  const specialOrderRes = await ctx.pool.query<{ pid: string }>(
-    `SELECT DISTINCT l.shopify_product_id AS pid
+  const specialOrderRes = await ctx.pool.query<{ pid: string; vid: string }>(
+    `SELECT DISTINCT l.shopify_product_id AS pid, l.variant_id AS vid
      FROM shopify_variant_links l
      JOIN variants v ON v.id = l.variant_id
      JOIN products p ON p.id = v.product_id
@@ -187,6 +187,27 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
     [companyId, shop, settings.availability.supplierSafetyQty, settings.availability.maxOfferAgeHours],
   );
   const specialOrderPids = new Set(specialOrderRes.rows.map((r) => r.pid));
+  const zeroStockSpecialVids = specialOrderRes.rows
+    .filter((r) => {
+      const st = stockBy.get(r.pid) ?? {};
+      return !Object.values(STORE_TAGS).some((_t, idx) => (st[Object.keys(STORE_TAGS)[idx]!] ?? 0) > 0);
+    })
+    .map((r) => r.vid);
+  if (zeroStockSpecialVids.length > 0) {
+    await ctx.pool.query(
+      `INSERT INTO outbound_sync_staging (company_id, variant_id, stream, decision, hold_reasons, shopify_payload, status, updated_at)
+       SELECT $1, vid, 'availability', 'ready_for_shopify', '[]'::jsonb, '{"trigger":"workstand_special_order"}'::jsonb, 'pending', now()
+       FROM unnest($2::uuid[]) AS vid
+       WHERE NOT EXISTS (
+         SELECT 1 FROM outbound_sync_staging oss
+         WHERE oss.company_id = $1 AND oss.variant_id = vid AND oss.stream = 'availability'
+           AND oss.status = 'pushed' AND oss.pushed_at >= now() - interval '6 hours'
+       )
+       ON CONFLICT (company_id, variant_id, stream) DO UPDATE SET
+         decision = 'ready_for_shopify', hold_reasons = '[]'::jsonb, status = 'pending', last_error = NULL, updated_at = now()`,
+      [companyId, [...new Set(zeroStockSpecialVids)]],
+    ).catch(() => {});
+  }
 
   const allPids = [...new Set([...stockBy.keys(), ...specialOrderPids])];
   const info = await ctx.connectors.shopify.getProductsTagInfo(allPids);

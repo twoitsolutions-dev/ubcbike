@@ -1,5 +1,6 @@
 import { formatRetailBarcode, normalizeGtin } from '@ubc/business-rules';
 import { audit, logError } from './audit.js';
+import { getSettings } from './catalog.js';
 import { HttpError, type AppContext } from './context.js';
 import { enqueue } from './jobs.js';
 
@@ -271,6 +272,256 @@ export async function publishQbpMatchesJob(
     companyId,
     userId,
     action: 'shopify.qbp_matches_published',
+    detail: { created: createdCount, errors: errorCount, chainedNext, chainDepth },
+  });
+  return { created: createdCount, errors: errorCount, chainedNext };
+}
+
+/**
+ * Automated batch publisher for Special Orders:
+ * Imports/publishes QBP in-stock items (nearest warehouses) that either:
+ *   A) Exist in Lightspeed with 0 physical stock and are not in Shopify yet, OR
+ *   B) Only exist in QBP (with valid UPC + MSRP/MAP > 0, not in Shopify or Lightspeed yet).
+ * Sets availability = 'special_order', inventoryPolicy = 'continue', tag 'ubc-special-order',
+ * and attaches QBP's photos, description, brand, and category.
+ */
+export async function publishQbpSpecialOrdersJob(
+  ctx: AppContext,
+  companyId: string,
+  userId: string | null,
+  opts: { limit?: number; chainDepth?: number; publishNow?: boolean } = {},
+) {
+  if (ctx.config.env.SHOPIFY_SYNC_MODE !== 'update_only') {
+    return { skipped: 'Only available in update_only mode' };
+  }
+  if (ctx.config.mode === 'live' && !ctx.config.env.SHOPIFY_WRITES_ENABLED) {
+    return { skipped: 'SHOPIFY_WRITES_ENABLED is false' };
+  }
+  const shop = shopOf(ctx);
+  const limit = Math.min(100, Math.max(1, opts.limit ?? 40));
+  const chainDepth = opts.chainDepth ?? 0;
+  const publishNow = opts.publishNow !== false;
+  const settings = await getSettings(ctx.pool, companyId);
+  const minQty = settings.availability.supplierSafetyQty;
+  const maxAgeHours = settings.availability.maxOfferAgeHours;
+
+  // 1. Lightspeed items with 0 physical stock that match an in-stock QBP offer and aren't in Shopify yet.
+  const lsZeroRes = await ctx.pool.query<{
+    id: string; title: string; sku: string; upc: string; price_cents: number; compare_at_cents: number | null; cost_cents: number | null;
+    brand: string; category: string; qbp_title: string | null; qbp_brand: string | null; qbp_category: string | null;
+    qbp_description: string | null; qbp_images: string[] | null; qbp_msrp_cents: number | null; qbp_map_cents: number | null; qbp_cost_cents: number | null;
+  }>(
+    `SELECT DISTINCT ON (v.id)
+            v.id, COALESCE(NULLIF(v.title, ''), p.title) AS title, v.sku, v.upc,
+            v.price_cents, v.compare_at_cents, v.cost_cents,
+            COALESCE(p.brand, '') AS brand, COALESCE(p.category, '') AS category,
+            so.title AS qbp_title, so.brand AS qbp_brand, so.category AS qbp_category,
+            so.description AS qbp_description, so.images AS qbp_images,
+            so.msrp_cents AS qbp_msrp_cents, so.map_cents AS qbp_map_cents, so.cost_cents AS qbp_cost_cents
+     FROM variants v
+     JOIN products p ON p.id = v.product_id AND p.company_id = v.company_id
+     JOIN supplier_offers so ON so.company_id = v.company_id AND so.variant_id = v.id
+     JOIN suppliers s ON s.id = so.supplier_id AND s.code = 'QBP'
+     WHERE v.company_id = $1
+       AND p.status <> 'hidden'
+       AND v.upc IS NOT NULL AND v.upc <> ''
+       AND so.qty_available > $3
+       AND so.reported_at >= now() - ($4::int * interval '1 hour')
+       AND COALESCE((SELECT sum(il.on_hand)::int FROM inventory_levels il WHERE il.variant_id = v.id), 0) <= 0
+       AND NOT EXISTS (
+         SELECT 1 FROM shopify_variant_links l
+         WHERE l.company_id = v.company_id AND l.variant_id = v.id AND l.shop_domain = $2
+       )
+       AND (v.price_cents > 0 OR COALESCE(so.msrp_cents, 0) > 0 OR COALESCE(so.map_cents, 0) > 0)
+     ORDER BY v.id, (so.images IS NOT NULL AND jsonb_array_length(to_jsonb(so.images)) > 0) DESC, so.reported_at DESC
+     LIMIT $5`,
+    [companyId, shop, minQty, maxAgeHours, limit],
+  );
+
+  // 2. If room left in chunk, also promote QBP-only offers (no variant_id yet) with valid UPC + price > 0.
+  const remaining = limit - lsZeroRes.rows.length;
+  const qbpOnlyRows = remaining > 0 ? (await ctx.pool.query<{
+    offer_id: string; supplier_sku: string; brand: string; title: string; upc: string; mpn: string | null;
+    category: string | null; description: string | null; images: string[] | null;
+    cost_cents: number | null; msrp_cents: number | null; map_cents: number | null;
+  }>(
+    `SELECT so.id AS offer_id, so.supplier_sku, COALESCE(so.brand, '') AS brand, so.title, so.upc, so.mpn,
+            so.category, so.description, so.images, so.cost_cents, so.msrp_cents, so.map_cents
+     FROM supplier_offers so
+     JOIN suppliers s ON s.id = so.supplier_id AND s.code = 'QBP'
+     WHERE so.company_id = $1
+       AND so.variant_id IS NULL
+       AND so.upc IS NOT NULL AND so.upc <> ''
+       AND so.qty_available > $2
+       AND so.reported_at >= now() - ($3::int * interval '1 hour')
+       AND (COALESCE(so.msrp_cents, 0) > 0 OR COALESCE(so.map_cents, 0) > 0)
+       AND NOT EXISTS (
+         SELECT 1 FROM variants v WHERE v.company_id = $1 AND v.upc IS NOT NULL AND ltrim(v.upc, '0') = ltrim(so.upc, '0')
+       )
+     ORDER BY (so.images IS NOT NULL AND jsonb_array_length(to_jsonb(so.images)) > 0) DESC, so.qty_available DESC
+     LIMIT $4`,
+    [companyId, minQty, maxAgeHours, remaining],
+  )).rows : [];
+
+  if (!lsZeroRes.rows.length && !qbpOnlyRows.length) {
+    return { created: 0, errors: 0, chainedNext: false };
+  }
+
+  let createdCount = 0;
+  let errorCount = 0;
+  const createdVariantIds: string[] = [];
+
+  for (const row of lsZeroRes.rows) {
+    try {
+      const barcode = formatRetailBarcode(row.upc) ?? row.upc.trim();
+      const priceCents = Math.max(row.price_cents || 0, row.qbp_map_cents || 0, row.price_cents > 0 ? 0 : (row.qbp_msrp_cents || 0));
+      if (!(priceCents > 0)) continue;
+      const title = (row.qbp_title || row.title || row.sku).trim();
+      const vendor = (row.qbp_brand || row.brand || 'UBC').trim();
+      const productType = (row.qbp_category || row.category || 'Parts & Components').trim();
+      const imageUrls = Array.isArray(row.qbp_images) ? row.qbp_images.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
+
+      const created = await ctx.connectors.shopify.createDraftProductFromItems({
+        title,
+        vendor,
+        productType,
+        ...(row.qbp_description ? { descriptionHtml: row.qbp_description } : {}),
+        ...(imageUrls.length ? { imageUrls } : {}),
+        status: publishNow ? 'ACTIVE' : 'DRAFT',
+        tags: ['ubc-special-order'],
+        variants: [{
+          sku: row.sku,
+          barcode,
+          priceCents,
+          compareAtCents: null,
+          costCents: row.cost_cents ?? row.qbp_cost_cents,
+          optionValues: {},
+          availability: 'special_order',
+          onHandQty: 0,
+        }] as never,
+      });
+      const sv = created.variants[0];
+      if (!sv) continue;
+
+      await ctx.pool.query(
+        `INSERT INTO shopify_variant_links (company_id, shop_domain, variant_id, shopify_product_id, shopify_variant_id, shopify_inventory_item_id, match_method, last_price_cents, last_compare_at_cents)
+         VALUES ($1, $2, $3, $4, $5, $6, 'created_from_qbp_special', $7, NULL)
+         ON CONFLICT (company_id, shop_domain, shopify_variant_id) DO NOTHING`,
+        [companyId, shop, row.id, created.productId, sv.variantId, sv.inventoryItemId, priceCents],
+      );
+      await ctx.pool.query(
+        `INSERT INTO upc_link_proposals (company_id, shop_domain, kind, variant_id, shopify_variant_id, shopify_product_id, shopify_inventory_item_id,
+                                         shopify_title, shopify_price_cents, status, note, decided_by, decided_at)
+         VALUES ($1, $2, 'add', $3, $4, $5, $6, $7, $8, 'approved', 'Auto-created from QBP Special Order (0 store stock)', $9, now())`,
+        [companyId, shop, row.id, sv.variantId, created.productId, sv.inventoryItemId, title, priceCents, userId],
+      );
+      createdVariantIds.push(row.id);
+      createdCount++;
+    } catch (err) {
+      errorCount++;
+      await logError(ctx.pool, { companyId, source: 'job:shopify.publish_qbp_special_orders', message: (err as Error).message, context: { variantId: row.id, sku: row.sku } }).catch(() => {});
+    }
+  }
+
+  for (const row of qbpOnlyRows) {
+    try {
+      const barcode = formatRetailBarcode(row.upc) ?? row.upc.trim();
+      const priceCents = Math.max(row.map_cents || 0, row.msrp_cents || 0);
+      if (!(priceCents > 0)) continue;
+      const prodRef = `sup-qbp-${row.supplier_sku}`;
+      const varRef = `sup-qbp-${row.supplier_sku}`;
+      const prodRes = await ctx.pool.query<{ id: string }>(
+        `INSERT INTO products (company_id, ref, brand, model, category, title, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (company_id, ref) DO UPDATE SET title = EXCLUDED.title, updated_at = now()
+         RETURNING id`,
+        [companyId, prodRef, row.brand || 'UBC', row.title.slice(0, 120), row.category || 'Parts & Components', row.title, publishNow ? 'published' : 'draft'],
+      );
+      const varRes = await ctx.pool.query<{ id: string }>(
+        `INSERT INTO variants (company_id, product_id, ref, sku, upc, mpn, title, price_cents, cost_cents, map_cents, map_policy, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         ON CONFLICT (company_id, ref) DO UPDATE SET price_cents = EXCLUDED.price_cents, updated_at = now()
+         RETURNING id`,
+        [
+          companyId, prodRes.rows[0]!.id, varRef, row.supplier_sku, barcode, row.mpn, row.title,
+          priceCents, row.cost_cents, row.map_cents, row.map_cents ? 'hard' : 'none', publishNow ? 'published' : 'draft',
+        ],
+      );
+      const variantId = varRes.rows[0]!.id;
+      await ctx.pool.query(`UPDATE supplier_offers SET variant_id = $2, updated_at = now() WHERE id = $1`, [row.offer_id, variantId]);
+
+      const imageUrls = Array.isArray(row.images) ? row.images.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
+      const created = await ctx.connectors.shopify.createDraftProductFromItems({
+        title: row.title.trim(),
+        vendor: row.brand.trim() || 'UBC',
+        productType: (row.category || 'Parts & Components').trim(),
+        ...(row.description ? { descriptionHtml: row.description } : {}),
+        ...(imageUrls.length ? { imageUrls } : {}),
+        status: publishNow ? 'ACTIVE' : 'DRAFT',
+        tags: ['ubc-special-order'],
+        variants: [{
+          sku: row.supplier_sku,
+          barcode,
+          priceCents,
+          compareAtCents: null,
+          costCents: row.cost_cents,
+          optionValues: {},
+          availability: 'special_order',
+          onHandQty: 0,
+        }] as never,
+      });
+      const sv = created.variants[0];
+      if (!sv) continue;
+
+      await ctx.pool.query(
+        `INSERT INTO shopify_variant_links (company_id, shop_domain, variant_id, shopify_product_id, shopify_variant_id, shopify_inventory_item_id, match_method, last_price_cents, last_compare_at_cents)
+         VALUES ($1, $2, $3, $4, $5, $6, 'created_from_qbp_special', $7, NULL)
+         ON CONFLICT (company_id, shop_domain, shopify_variant_id) DO NOTHING`,
+        [companyId, shop, variantId, created.productId, sv.variantId, sv.inventoryItemId, priceCents],
+      );
+      await ctx.pool.query(
+        `INSERT INTO upc_link_proposals (company_id, shop_domain, kind, variant_id, shopify_variant_id, shopify_product_id, shopify_inventory_item_id,
+                                         shopify_title, shopify_price_cents, status, note, decided_by, decided_at)
+         VALUES ($1, $2, 'add', $3, $4, $5, $6, $7, $8, 'approved', 'Auto-created from QBP Special Order catalog', $9, now())`,
+        [companyId, shop, variantId, sv.variantId, created.productId, sv.inventoryItemId, row.title, priceCents, userId],
+      );
+      createdVariantIds.push(variantId);
+      createdCount++;
+    } catch (err) {
+      errorCount++;
+      await logError(ctx.pool, { companyId, source: 'job:shopify.publish_qbp_special_orders', message: (err as Error).message, context: { supplierSku: row.supplier_sku } }).catch(() => {});
+    }
+  }
+
+  if (createdVariantIds.length) {
+    await ctx.pool.query(
+      `INSERT INTO outbound_sync_staging (company_id, variant_id, stream, decision, hold_reasons, shopify_payload, status, updated_at)
+       SELECT $1, vid, 'availability', 'ready_for_shopify', '[]'::jsonb, '{"trigger":"created_from_qbp_special"}'::jsonb, 'pending', now()
+       FROM unnest($2::uuid[]) AS vid
+       ON CONFLICT (company_id, variant_id, stream) DO UPDATE SET decision = 'ready_for_shopify', hold_reasons = '[]'::jsonb, status = 'pending', last_error = NULL, updated_at = now()`,
+      [companyId, createdVariantIds],
+    );
+    await enqueue(ctx.pool, { companyId, type: 'pipeline.flush_shopify', payload: { trigger: 'created_from_qbp_special' } });
+  }
+
+  const totalFound = lsZeroRes.rows.length + qbpOnlyRows.length;
+  let chainedNext = false;
+  if (totalFound === limit && chainDepth < 500 && createdCount > 0) {
+    await enqueue(ctx.pool, {
+      companyId,
+      type: 'shopify.publish_qbp_special_orders',
+      payload: { limit, chainDepth: chainDepth + 1, publishNow },
+      createdBy: userId ?? undefined,
+    });
+    chainedNext = true;
+  } else if (createdCount > 0) {
+    await enqueue(ctx.pool, { companyId, type: 'shopify.sync_tags', payload: { trigger: 'created_from_qbp_special' } });
+  }
+
+  await audit(ctx.pool, {
+    companyId,
+    userId,
+    action: 'shopify.qbp_special_orders_published',
     detail: { created: createdCount, errors: errorCount, chainedNext, chainDepth },
   });
   return { created: createdCount, errors: errorCount, chainedNext };

@@ -9,7 +9,7 @@ import { setProgress, type JobRow } from '../services/jobs.js';
 import { syncFromLightspeedJob, syncLightspeedSpecialOrdersJob } from '../services/lightspeed-sync.js';
 import { cancelShopifyOrderFromWebhook, ingestShopifyOrder, onPoSubmitDead, reviewOrderJob, submitPoJob } from '../services/orders.js';
 import { flushStagedToShopifyJob, reconcileShopifyLinksJob, runPipelineWatchdogAndSchedules } from '../services/pipeline.js';
-import { linkStoreByUpcJob, publishQbpMatchesJob } from '../services/shopify-links.js';
+import { linkStoreByUpcJob, publishQbpMatchesJob, publishQbpSpecialOrdersJob } from '../services/shopify-links.js';
 import { refreshStorefrontSkuIndexJob } from '../services/shopify-sku-index.js';
 import { syncStoreTagsJob } from '../services/shopify-tags.js';
 import { syncFromShopifyJob } from '../services/shopify-sync.js';
@@ -39,6 +39,11 @@ export const handlers: Record<string, Handler> = {
   'shopify.reconcile_links': (ctx, j) => reconcileShopifyLinksJob(ctx, j.company_id),
   'shopify.link_store': (ctx, j) => linkStoreByUpcJob(ctx, j.company_id),
   'shopify.publish_qbp_matches': (ctx, j) => publishQbpMatchesJob(ctx, j.company_id, j.created_by ?? null, {
+    limit: Number(j.payload?.limit) || 40,
+    chainDepth: Number(j.payload?.chainDepth) || 0,
+    publishNow: j.payload?.publishNow !== false,
+  }),
+  'shopify.publish_qbp_special_orders': (ctx, j) => publishQbpSpecialOrdersJob(ctx, j.company_id, j.created_by ?? null, {
     limit: Number(j.payload?.limit) || 40,
     chainDepth: Number(j.payload?.chainDepth) || 0,
     publishNow: j.payload?.publishNow !== false,

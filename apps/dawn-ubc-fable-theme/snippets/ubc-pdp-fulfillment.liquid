@@ -108,6 +108,13 @@
       </div>
     </div>
   </div>
+  {%- if status == 'special_order' -%}
+    <div style="margin-top:0.75rem;padding:0.7rem 0.85rem;border-radius:10px;background:#FBF7EE;border:1px solid #E5D4B3;color:#4B3510;font-size:1.25rem;line-height:1.45;">
+      <strong>What is Special Order?</strong> This item is in stock at our nearest partner warehouse and ordered for you when you check out.
+      {% if lead != blank %}Estimated arrival: <strong>{{ lead }} business days</strong>.{% else %}Estimated arrival: <strong>4–5 business days</strong>.{% endif %}
+      Choose <strong>Store Pickup</strong> (UBC notifies you when ready) or <strong>Online Delivery</strong> (shipped to your door{% if pickup_only %} — in-store pickup only for complete bikes{% endif %}).
+    </div>
+  {%- endif -%}
   <div class="ubc-pdp-fulfillment__foot">
     <span><span class="ubc-dot ubc-dot--gold"></span> Secure checkout</span>
     <span><span class="ubc-dot ubc-dot--gold"></span> Expert bike assembly</span>

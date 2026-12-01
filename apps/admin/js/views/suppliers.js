@@ -78,7 +78,18 @@ export async function renderSuppliers(ctx) {
               } catch (err) { toast(err.message || String(err), 'bad'); }
               btn.disabled = false;
             },
-          }, 'Publish to Shopify') : null)));
+          }, 'Publish In-Stock') : null,
+          ctx.can('catalog.write') && s.code === 'QBP' && ctx.api.publishQbpSpecialOrders ? h('button.btn.sm', {
+            onclick: async (ev) => {
+              const btn = ev.currentTarget;
+              btn.disabled = true;
+              try {
+                await ctx.api.publishQbpSpecialOrders(true);
+                toast('Publishing QBP Special Orders (0 store stock) to Shopify!', 'ok');
+              } catch (err) { toast(err.message || String(err), 'bad'); }
+              btn.disabled = false;
+            },
+          }, 'Publish Special Orders') : null)));
     })),
     offersHost);
 }

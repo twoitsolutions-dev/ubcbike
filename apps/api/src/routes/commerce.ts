@@ -680,6 +680,20 @@ export function registerCommerceRoutes(app: FastifyInstance, ctx: AppContext) {
     return { jobId: job.id };
   });
 
+  app.post('/api/shopify/publish-qbp-special-orders', { preHandler: requireAuth(ctx, 'catalog.write') }, async (req, reply) => {
+    if (ctx.config.env.SHOPIFY_SYNC_MODE !== 'update_only') throw new HttpError(409, 'NOT_AVAILABLE', 'Only available with the live Shopify store');
+    const body = z.object({ publishNow: z.boolean().optional() }).optional().parse(req.body);
+    const s = req.session!;
+    const job = await enqueue(ctx.pool, {
+      companyId: s.companyId,
+      type: 'shopify.publish_qbp_special_orders',
+      payload: { publishNow: body?.publishNow !== false, trigger: 'manual' },
+      createdBy: s.userId,
+    });
+    reply.code(202);
+    return { jobId: job.id };
+  });
+
   // ---------- Integrations ----------
   app.get('/api/integrations', { preHandler: requireAuth(ctx, 'catalog.read') }, async (req) => {
     const companyId = req.session!.companyId;

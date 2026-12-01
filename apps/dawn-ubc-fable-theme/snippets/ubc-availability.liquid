@@ -59,9 +59,9 @@
             In Stock at UBC
           {%- when 'special_order' -%}
             {%- if lead != blank -%}
-              At Warehouse &middot; Ready in {{ lead }} days
+              Special Order &middot; {{ lead }} days
             {%- else -%}
-              At Warehouse &middot; Available to Order
+              Special Order
             {%- endif -%}
           {%- else -%}
             {{ 'ubc.products.availability.unavailable' | t }}
@@ -79,6 +79,11 @@
       <strong>In-Store Pickup Only (Tampa Showroom):</strong> Complete bicycles include certified UBC mechanic assembly &amp; safety inspection and must be picked up in store.
     </p>
   {%- elsif detailed and status == 'special_order' -%}
-    <p class="ubc-special-note">{{ 'ubc.products.special_order_explainer' | t }}</p>
+    <div class="ubc-special-note" style="margin-top:0.65rem;padding:0.75rem 0.9rem;border-radius:10px;background:#FBF7EE;border:1px solid #E5D4B3;color:#4B3510;font-size:1.3rem;line-height:1.45;">
+      <strong>Special Order{% if lead != blank %} ({{ lead }} business days){% endif %}:</strong>
+      Ordered directly from our nearest distributor warehouse for you.
+      <strong>Store Pickup:</strong> We notify you as soon as it arrives and is inspected at UBC Tampa / Alafia.
+      {% unless pickup_only %}<strong>Online Order:</strong> Available for direct delivery to your address at checkout.{% endunless %}
+    </div>
   {%- endif -%}
 </div>

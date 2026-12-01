@@ -194,9 +194,9 @@ export async function renderProductDetail(ctx) {
     ].filter(Boolean)),
     h('div.grid.grid-2',
       card('Item Identity & Pricing', h('dl.props',
-        h('dt', 'System SKU (Lightspeed System ID)'), h('dd', h('code', it.sku)),
+        h('dt', 'Store ID (System ID)'), h('dd', h('code', it.sku)),
         h('dt', 'UPC / EAN'), h('dd', it.upc ? h('code', it.upc) : h('span.muted', 'none')),
-        h('dt', 'Manufacturer Part #'), h('dd', it.mpn ? h('code', it.mpn) : '—'),
+        h('dt', 'Vendor ID (Brand SKU / MPN)'), h('dd', it.mpn ? h('code', it.mpn) : '—'),
         h('dt', 'Default Price'), h('dd', h('strong', money(it.compareAtCents && it.compareAtCents > it.priceCents ? it.compareAtCents : it.priceCents))),
         h('dt', 'Sale Price'), h('dd', it.compareAtCents && it.compareAtCents > it.priceCents
           ? h('span', h('strong', money(it.priceCents)), ' ', h('span.badge.ok', 'Active Sale'))

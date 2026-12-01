@@ -228,19 +228,19 @@ describe('matching', () => {
     expect(compareIdentities(workstandItem, lsItem).decision).toBe('auto_match');
   });
 
-  it('auto-matches only on equal valid GTIN without conflicts', () => {
+  it('auto-matches strictly on equal valid GTIN/UPC regardless of brand, MPN, or title', () => {
     const a = { brand: 'Bell', mpn: 'BL-TRAIL-M', upc: '036000291452', title: 'Bell Trail helmet M' };
     expect(compareIdentities(a, { ...a, title: 'Trail Helmet Medium' }).decision).toBe('auto_match');
-    expect(compareIdentities(a, { ...a, brand: 'Giro' }).decision).toBe('review');
-    expect(compareIdentities(a, { ...a, mpn: 'OTHER-123' }).decision).toBe('review');
+    expect(compareIdentities(a, { ...a, brand: 'Giro' }).decision).toBe('auto_match');
+    expect(compareIdentities(a, { ...a, mpn: 'OTHER-123' }).decision).toBe('auto_match');
   });
 
-  it('sends brand+MPN matches without GTIN to review, never auto', () => {
+  it('never matches on brand+MPN or title similarity without matching UPC', () => {
     const a = { brand: 'Shimano Inc', mpn: 'CN-HG601', upc: null, title: 'Shimano 105 chain 11s' };
-    const b = { brand: 'shimano', mpn: 'cn hg601', upc: '036000291452', title: '105 HG601 chain' };
+    const b = { brand: 'shimano', mpn: 'cn hg601', upc: '036000291452', title: 'Shimano 105 chain 11s' };
     const r = compareIdentities(a, b);
-    expect(r.decision).toBe('review');
-    expect(r.reasons).toContain('BRAND_MPN_EQUAL');
+    expect(r.decision).toBe('no_match');
+    expect(r.reasons).toContain('GTIN_MISSING');
   });
 
   it('does not assume supplier SKUs are universal', () => {

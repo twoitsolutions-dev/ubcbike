@@ -91,54 +91,19 @@ export interface MatchResult {
 }
 
 export function compareIdentities(incoming: Identity, existing: Identity): MatchResult {
-  const reasons: string[] = [];
   const gA = normalizeGtin(incoming.upc);
   const gB = normalizeGtin(existing.upc);
-  const bA = normalizeBrand(incoming.brand);
-  const bB = normalizeBrand(existing.brand);
-  const mA = normalizeMpn(incoming.mpn);
-  const mB = normalizeMpn(existing.mpn);
-  const brandKnown = bA !== '' && bB !== '';
-  const sameBrand = brandKnown && bA === bB;
-  const sim = titleSimilarity(incoming.title, existing.title);
 
+  // Strict UPC-only matching rule: never match by description, title similarity, brand, or MPN.
   if (gA && gB && gA === gB) {
-    reasons.push('GTIN_EQUAL');
-    if (brandKnown && !sameBrand) {
-      reasons.push('BRAND_CONFLICT');
-      return { decision: 'review', score: 0.6, reasons };
-    }
-    if (mA && mB && mA !== mB) {
-      reasons.push('MPN_CONFLICT');
-      return { decision: 'review', score: 0.7, reasons };
-    }
-    return { decision: 'auto_match', score: 0.99, reasons };
+    return { decision: 'auto_match', score: 1, reasons: ['GTIN_EQUAL'] };
   }
 
   if (gA && gB && gA !== gB) {
-    reasons.push('GTIN_DIFFERENT');
-    // Different valid GTINs: usually different variants (size/colour). Only flag if everything else matches.
-    if (sameBrand && mA && mA === mB) {
-      reasons.push('BRAND_MPN_EQUAL');
-      return { decision: 'review', score: 0.5, reasons };
-    }
-    return { decision: 'no_match', score: 0.05, reasons };
+    return { decision: 'no_match', score: 0, reasons: ['GTIN_DIFFERENT'] };
   }
 
-  // At least one side lacks a usable GTIN.
-  if (sameBrand && mA && mB && mA === mB) {
-    reasons.push('BRAND_MPN_EQUAL');
-    if (!gA || !gB) reasons.push('GTIN_MISSING');
-    // Without GTIN corroboration we never auto-match: variants often share an MPN prefix.
-    return { decision: 'review', score: 0.75 + Math.min(0.15, sim * 0.15), reasons };
-  }
-
-  if (sameBrand && sim >= 0.6) {
-    reasons.push('TITLE_SIMILAR');
-    return { decision: 'review', score: 0.4 + sim * 0.2, reasons };
-  }
-
-  return { decision: 'no_match', score: sim * 0.3, reasons: reasons.length ? reasons : ['NO_EVIDENCE'] };
+  return { decision: 'no_match', score: 0, reasons: ['GTIN_MISSING'] };
 }
 
 export interface Candidate<T> extends MatchResult {

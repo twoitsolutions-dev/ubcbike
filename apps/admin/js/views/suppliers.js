@@ -14,13 +14,7 @@ export function vendorCatalogTabs(activeKey) {
 }
 
 export async function renderSuppliers(ctx) {
-  const PAGE_SIZE = 100;
-  let reviewOffset = 0;
-
-  const [sup, initialRev] = await Promise.all([
-    ctx.api.suppliers(),
-    ctx.api.matchReviews({ limit: PAGE_SIZE, offset: 0 }),
-  ]);
+  const sup = await ctx.api.suppliers();
 
   const offersHost = h('div');
   const showOffers = async (code, unmatched) => {
@@ -29,13 +23,13 @@ export async function renderSuppliers(ctx) {
       const r = await ctx.api.supplierOffers(code, { limit: 100, unmatched: unmatched ? 'true' : undefined });
       mount(offersHost, card(code + ' Vendor Catalog' + (unmatched ? ' (unmatched items)' : ''), dataTable({
         columns: [
-          { key: 'supplier_sku', label: 'Vendor Part #', render: (o) => h('code', o.supplier_sku) },
+          { key: 'upc', label: 'UPC', render: (o) => (o.upc ? h('code', o.upc) : '—') },
+          { key: 'link', label: 'Store ID', render: (o) => (o.ubc_sku ? h('code', o.ubc_sku) : h('span.badge.warn', 'unmatched')) },
+          { key: 'supplier_sku', label: 'Vendor ID', render: (o) => h('code', o.supplier_sku) },
           { key: 'title', label: 'Item Description', cls: 'title-cell' },
-          { key: 'upc', label: 'UPC', opt: true, render: (o) => (o.upc ? h('code', o.upc) : '—') },
           { key: 'cost', label: 'Dealer Cost', num: true, render: (o) => money(o.cost_cents) },
           { key: 'qty', label: 'Vendor Qty', num: true, render: (o) => String(o.qty_available) },
           { key: 'drop', label: 'Drop-ship', opt: true, render: (o) => (o.drop_ship ? 'Yes' : 'No') },
-          { key: 'link', label: 'Linked UBC Item', render: (o) => (o.ubc_sku ? h('code', o.ubc_sku) : h('span.badge.warn', 'unmatched')) },
           { key: 'rep', label: 'Feed Sync', opt: true, render: (o) => ago(o.reported_at) },
         ],
         rows: r.offers, rowKey: (o) => o.supplier_sku, empty: 'No catalog items.',
@@ -43,42 +37,8 @@ export async function renderSuppliers(ctx) {
     } catch (e) { mount(offersHost, errorBox(e)); }
   };
 
-  const reviewHost = h('div');
-  const reloadReviews = async () => {
-    const rev = await ctx.api.matchReviews({ limit: PAGE_SIZE, offset: reviewOffset });
-    drawReviews(rev.reviews || [], typeof rev.total === 'number' ? rev.total : (rev.reviews || []).length);
-  };
-
-  const drawReviews = (list, total) => {
-    const pager = total > PAGE_SIZE ? h('div.row', { style: { justifyContent: 'space-between', padding: '10px 16px' } },
-      h('span.small.muted', 'Showing ' + (reviewOffset + 1) + '–' + Math.min(reviewOffset + list.length, total) + ' of ' + total.toLocaleString('en-US') + ' pending matches'),
-      h('div.row',
-        h('button.btn.sm', { disabled: reviewOffset <= 0, onclick: () => { reviewOffset = Math.max(0, reviewOffset - PAGE_SIZE); reloadReviews(); } }, 'Previous'),
-        h('button.btn.sm', { disabled: reviewOffset + PAGE_SIZE >= total, onclick: () => { reviewOffset += PAGE_SIZE; reloadReviews(); } }, 'Next'))) : null;
-
-    mount(reviewHost, card('Item Matching Review Queue (' + total.toLocaleString('en-US') + ')', list.length
-      ? h('div.stack', dataTable({
-        columns: [
-          { key: 'offer', label: 'Vendor Catalog Item', cls: 'title-cell', render: (r) => h('div', h('div', r.offer_title), h('div.sku', r.supplier_code + ' ' + r.supplier_sku + ' · ' + (r.offer_brand || '') + ' · MPN ' + (r.offer_mpn || '—') + ' · UPC ' + (r.offer_upc || '—'))) },
-          { key: 'cand', label: 'Possible UBC Item Match', cls: 'title-cell', render: (r) => h('div', h('div', r.candidate_title), h('div.sku', r.candidate_sku + ' · MPN ' + (r.candidate_mpn || '—') + ' · UPC ' + (r.candidate_upc || '—'))) },
-          { key: 'why', label: 'Evidence', opt: true, render: (r) => h('div.chips', (r.reasons || []).map((x) => h('span.badge', x))) },
-          { key: 'score', label: 'Score', num: true, render: (r) => Number(r.score).toFixed(2) },
-          { key: 'act', label: '', render: (r) => ctx.can('catalog.write') ? h('div.row',
-            h('button.btn.sm', { onclick: async () => { await ctx.api.resolveReview(r.id, 'approved'); toast('Linked as the same item', 'ok'); reloadReviews(); } }, 'Same item'),
-            h('button.btn.sm', { onclick: async () => { await ctx.api.resolveReview(r.id, 'rejected'); toast('Kept separate'); reloadReviews(); } }, 'Different')) : null },
-        ],
-        rows: list,
-      }), pager)
-      : h('p.muted', 'No doubtful matches. Items with matching valid UPC/GTIN link automatically; everything else waits here for confirmation.'), { flush: !!list.length }));
-  };
-
-  drawReviews(
-    initialRev.reviews || [],
-    typeof initialRev.total === 'number' ? initialRev.total : (initialRev.reviews || []).length,
-  );
-
   return h('div.stack',
-    pageHead('Vendor Catalogs', 'Universal bike-industry catalog translator (QBP, JBI, Specialized & custom CSV/TSV feeds up to 40,000+ SKUs). Vendor quantities power Special Order availability — never mixed with UBC physical stock.'),
+    pageHead('Vendor Catalogs', 'Universal bike-industry catalog translator (QBP, JBI, HLC, Specialized & custom CSV/TSV feeds). Matches strictly by UPC and shows Store ID + Vendor ID. Vendor quantities never mix with UBC physical stock.'),
     vendorCatalogTabs('catalogs'),
     h('div.grid.grid-3', sup.suppliers.map((s) => {
       const hs = HEALTH[s.health && s.health.status] || ['Unknown', ''];
@@ -109,7 +69,6 @@ export async function renderSuppliers(ctx) {
             },
           }, 'Sync API') : null)));
     })),
-    reviewHost,
     offersHost);
 }
 

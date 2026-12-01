@@ -224,21 +224,17 @@ export async function importSupplierRecords(
         );
         stats.upserted += up.rowCount ?? 0;
 
-        // 3. Batch candidate lookup for all unlinked offers in this chunk (2 indexed queries max!).
+        // 3. Batch candidate lookup for all unlinked offers in this chunk (strictly by UPC).
         const unlinkedRows = up.rows.filter((row) => !row.variant_id);
         const upcKeys = new Set<string>();
-        const mpnKeys = new Set<string>();
         for (const row of unlinkedRows) {
           const rec = recBySku.get(row.supplier_sku);
           if (!rec) continue;
           const u = (rec.upc ?? '').replace(/^0+/, '');
           if (u.length >= 6) upcKeys.add(u);
-          const m = normalizeMpn(rec.mpn);
-          if (m) mpnKeys.add(m);
         }
 
         const candsByUpc = new Map<string, CandidateVariantRow[]>();
-        const candsByMpn = new Map<string, CandidateVariantRow[]>();
 
         if (upcKeys.size > 0) {
           const rUpc = await c.query<CandidateVariantRow>(
@@ -254,21 +250,6 @@ export async function importSupplierRecords(
           }
         }
 
-        if (mpnKeys.size > 0) {
-          const rMpn = await c.query<CandidateVariantRow>(
-            `SELECT v.id, p.brand, v.mpn, v.upc, v.title, upper(regexp_replace(v.mpn, '[^A-Za-z0-9]', '', 'g')) AS k
-             FROM variants v JOIN products p ON p.id = v.product_id
-             WHERE v.company_id = $1 AND v.mpn IS NOT NULL AND v.mpn <> ''
-               AND upper(regexp_replace(v.mpn, '[^A-Za-z0-9]', '', 'g')) = ANY($2::text[])`,
-            [companyId, [...mpnKeys]],
-          );
-          for (const cand of rMpn.rows) {
-            const arr = candsByMpn.get(cand.k) ?? [];
-            arr.push(cand);
-            candsByMpn.set(cand.k, arr);
-          }
-        }
-
         const resolvedVariantByOfferId = new Map<string, string>();
         const autoMatchUpdates: { oid: string; vid: string }[] = [];
         const reviewInserts: { oid: string; vid: string; sc: string; rs: string[] }[] = [];
@@ -281,13 +262,7 @@ export async function importSupplierRecords(
           }
           const rec = recBySku.get(row.supplier_sku)!;
           const u = (rec.upc ?? '').replace(/^0+/, '');
-          const m = normalizeMpn(rec.mpn);
-          const mergedMap = new Map<string, CandidateVariantRow>();
-          for (const cand of candsByUpc.get(u) ?? []) mergedMap.set(cand.id, cand);
-          if (m) {
-            for (const cand of candsByMpn.get(m) ?? []) mergedMap.set(cand.id, cand);
-          }
-          const cands = [...mergedMap.values()];
+          const cands = u ? (candsByUpc.get(u) ?? []) : [];
           const best = cands.length
             ? findBestMatch({ brand: rec.brand, mpn: rec.mpn, upc: rec.upc, title: rec.title }, cands)
             : null;

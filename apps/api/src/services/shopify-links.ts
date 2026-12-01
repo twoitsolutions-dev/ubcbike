@@ -506,7 +506,8 @@ export async function listUpcProposals(ctx: AppContext, companyId: string, statu
   const r = await ctx.pool.query(
     `SELECT p.id, p.kind, p.status, p.created_at, p.decided_at, p.note, u.name AS decided_by,
             p.shopify_variant_id, p.shopify_title, p.shopify_barcode, p.shopify_price_cents, p.shopify_compare_at_cents,
-            v.id AS variant_id, v.title AS ls_title, v.upc AS ls_upc, v.sku AS ls_sku, v.price_cents AS ls_price_cents, v.compare_at_cents AS ls_compare_at_cents,
+            v.id AS variant_id, v.title AS ls_title, v.upc AS ls_upc, v.sku AS ls_sku, v.mpn AS ls_mpn, v.price_cents AS ls_price_cents, v.compare_at_cents AS ls_compare_at_cents,
+            COALESCE(NULLIF(v.mpn, ''), (SELECT so.supplier_sku FROM supplier_offers so WHERE so.variant_id = v.id ORDER BY so.reported_at DESC LIMIT 1)) AS vendor_id,
             COALESCE((SELECT sum(il.on_hand)::int FROM inventory_levels il WHERE il.variant_id = v.id), 0) AS ls_qty,
             (SELECT e.external_id FROM external_ids e WHERE e.entity_type = 'variant' AND e.entity_id = v.id AND e.system = 'lightspeed_r') AS ls_item_id,
             ov.title AS old_ls_title, ov.upc AS old_ls_upc

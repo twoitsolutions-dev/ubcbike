@@ -319,7 +319,7 @@
       endif
       for t in current_tags
         assign td = t | downcase
-        if td == 'ubc-tampa-stock' or td == 'ubc-alafia-stock'
+        if td == 'ubc-tampa-stock' or td == 'ubc-alafia-stock' or td == 'ubc-special-order'
           assign active_store_tag = td
         elsif td contains 'brand-'
           assign active_brand_tag = td
@@ -333,6 +333,7 @@
       endif
       assign tampa_total = collections['in-stock-tampa'].products_count | default: 0
       assign alafia_total = collections['in-stock-alafia'].products_count | default: 0
+      assign warehouse_total = collections['special-order-catalog'].products_count | default: 0
       assign cur_sort = collection.sort_by | default: ''
     -%}
     <div class="ubc-col-layout">
@@ -343,7 +344,7 @@
       <nav class="ubc-dept-pills" aria-label="Store departments">
         {%- if show_back_all -%}
           {%- assign back_all_href = routes.collections_url | append: '/all' -%}
-          {%- if active_store_tag == 'ubc-tampa-stock' -%}
+          {%- if active_store_tag == 'ubc-tampa-stock' or active_store_tag == 'ubc-special-order' -%}
             {%- assign back_all_href = back_all_href | append: '/' | append: active_store_tag -%}
           {%- endif -%}
           <a class="ubc-dept-pill" href="{{ back_all_href }}">
@@ -357,7 +358,7 @@
           {%- assign dc = collections[dh] -%}
           {%- if dc != blank and dc.products_count > 0 -%}
             {%- assign pill_href = dc.url -%}
-            {%- if active_store_tag == 'ubc-tampa-stock' -%}
+            {%- if active_store_tag == 'ubc-tampa-stock' or active_store_tag == 'ubc-special-order' -%}
               {%- assign pill_href = dc.url | append: '/' | append: active_store_tag -%}
             {%- endif -%}
             <a
@@ -394,6 +395,10 @@
           if non_store_suffix != ''
             assign tampa_href = tampa_href | append: '+' | append: non_store_suffix
           endif
+          assign warehouse_href = base_col_url | append: '/ubc-special-order'
+          if non_store_suffix != ''
+            assign warehouse_href = warehouse_href | append: '+' | append: non_store_suffix
+          endif
           assign alafia_col_href = routes.collections_url | append: '/in-stock-alafia'
         -%}
         <div class="ubc-store-bar" role="region" aria-label="Filter by store location">
@@ -419,10 +424,10 @@
             </a>
           {%- endif -%}
           <a
-            class="ubc-store-btn ubc-store-btn--alafia"
-            href="/pages/bike-rentals"
+            class="ubc-store-btn{% if active_store_tag == 'ubc-special-order' %} is-active{% endif %}"
+            href="{{ warehouse_href }}"
           >
-            Alafia Trail Rentals &rarr;
+            Warehouse (Special Order){% if warehouse_total > 0 and collection.handle == 'all' or collection.handle == 'in-stock-tampa' or collection.handle == 'in-stock-alafia' %} ({{ warehouse_total }}){% endif %}
           </a>
         </div>
       {%- endif -%}

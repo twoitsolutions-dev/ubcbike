@@ -86,7 +86,7 @@ export interface ShopifyAdminPort {
    */
   createDraftProductFromItems(input: ShopifyUpsertProductInput): Promise<ShopifyUpsertedProductResult>;
   /** Vendor, productType, tags, status, publishedAt and lowest variant price of products by GID (read-only, 250 per call). */
-  getProductsTagInfo(productIds: string[]): Promise<{ id: string; title: string; status?: string; publishedAt?: string | null; vendor: string; productType: string; tags: string[]; minPriceCents: number }[]>;
+  getProductsTagInfo(productIds: string[]): Promise<{ id: string; title: string; status?: string; publishedAt?: string | null; hasPhoto: boolean; vendor: string; productType: string; tags: string[]; minPriceCents: number }[]>;
   /** IDs of every product carrying a tag (read-only). */
   listProductIdsByTag(tag: string): Promise<string[]>;
   /** Add / remove tags on one product (only the given tags are touched). */
@@ -118,6 +118,14 @@ export interface ShopifyAdminPort {
     hasPhoto: boolean;
     tags: string[];
     collections: { handle: string; title: string }[];
+  }[]>;
+  listMissingPhotoProducts(): Promise<{
+    id: string;
+    title: string;
+    vendor: string;
+    productType: string;
+    status: string;
+    totalInventory: number;
   }[]>;
   fetchLinkedProductsForSkuIndex(productIds: string[]): Promise<{
     id: string;
@@ -526,11 +534,11 @@ export class ShopifyAdminApi implements ShopifyAdminPort {
   }
 
   async getProductsTagInfo(productIds: string[]) {
-    type N = { id: string; title?: string; status?: string; publishedAt?: string | null; vendor: string; productType: string; tags: string[]; priceRangeV2: { minVariantPrice: { amount: string } } } | null;
-    const out: { id: string; title: string; status?: string; publishedAt?: string | null; vendor: string; productType: string; tags: string[]; minPriceCents: number }[] = [];
+    type N = { id: string; title?: string; status?: string; publishedAt?: string | null; featuredMedia?: { id: string } | null; vendor: string; productType: string; tags: string[]; priceRangeV2: { minVariantPrice: { amount: string } } } | null;
+    const out: { id: string; title: string; status?: string; publishedAt?: string | null; hasPhoto: boolean; vendor: string; productType: string; tags: string[]; minPriceCents: number }[] = [];
     for (let i = 0; i < productIds.length; i += 250) {
       const r = await this.client.query<{ nodes: N[] }>(
-        `query($ids: [ID!]!) { nodes(ids: $ids) { ... on Product { id title status publishedAt vendor productType tags priceRangeV2 { minVariantPrice { amount } } } } }`,
+        `query($ids: [ID!]!) { nodes(ids: $ids) { ... on Product { id title status publishedAt featuredMedia { id } vendor productType tags priceRangeV2 { minVariantPrice { amount } } } } }`,
         { ids: productIds.slice(i, i + 250) },
       );
       for (const n of r.nodes) {
@@ -540,6 +548,7 @@ export class ShopifyAdminApi implements ShopifyAdminPort {
             title: n.title || '',
             status: n.status,
             publishedAt: n.publishedAt ?? null,
+            hasPhoto: Boolean(n.featuredMedia?.id),
             vendor: n.vendor || '',
             productType: n.productType || '',
             tags: n.tags || [],
@@ -983,6 +992,61 @@ export class ShopifyAdminApi implements ShopifyAdminPort {
     return out;
   }
 
+  async listMissingPhotoProducts() {
+    type R = {
+      products: {
+        pageInfo: { hasNextPage: boolean; endCursor: string | null };
+        nodes: {
+          id: string;
+          title: string;
+          vendor: string;
+          productType: string;
+          status: string;
+          totalInventory: number;
+          featuredMedia: { id: string } | null;
+        }[];
+      };
+    };
+    const out: {
+      id: string;
+      title: string;
+      vendor: string;
+      productType: string;
+      status: string;
+      totalInventory: number;
+    }[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 40; page++) {
+      const r: R = await this.client.query<R>(
+        `query MissingPhotos($cursor: String) {
+          products(first: 100, after: $cursor, query: "status:active OR status:draft") {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              id title vendor productType status totalInventory
+              featuredMedia { id }
+            }
+          }
+        }`,
+        { cursor },
+      );
+      for (const p of r.products.nodes) {
+        if (!p.featuredMedia?.id) {
+          out.push({
+            id: p.id,
+            title: p.title,
+            vendor: p.vendor || '',
+            productType: p.productType || '',
+            status: p.status,
+            totalInventory: p.totalInventory ?? 0,
+          });
+        }
+      }
+      if (!r.products.pageInfo.hasNextPage) break;
+      cursor = r.products.pageInfo.endCursor;
+    }
+    return out;
+  }
+
   async fetchLinkedProductsForSkuIndex(productIds: string[]) {
     type R = {
       nodes: ({
@@ -1144,6 +1208,7 @@ export class MockShopifyAdmin implements ShopifyAdminPort {
   async ensureUbcMetafieldDefinitions() { this.calls.push({ op: 'ensureUbcMetafieldDefinitions', args: null }); return { created: ['ubc.availability', 'ubc.lead_time_days', 'ubc.click_and_collect_only'], existing: [] }; }
   async ensureSmartCollections() { this.calls.push({ op: 'ensureSmartCollections', args: null }); return { created: ['electric-bikes', 'road-bikes', 'mountain-bikes', 'helmets', 'tires-tubes'], existing: [] }; }
   async listActiveStockCollectionCoverage() { this.calls.push({ op: 'listActiveStockCollectionCoverage', args: null }); return []; }
+  async listMissingPhotoProducts() { this.calls.push({ op: 'listMissingPhotoProducts', args: null }); return []; }
   async fetchLinkedProductsForSkuIndex(productIds: string[]) { this.calls.push({ op: 'fetchLinkedProductsForSkuIndex', args: { count: productIds.length } }); return []; }
   async upsertThemeAsset(filename: string, content: string) { this.calls.push({ op: 'upsertThemeAsset', args: { filename, bytes: content.length } }); return { themesUpdated: 1 }; }
   async registerCarrierService(name: string, callbackUrl: string) { this.calls.push({ op: 'registerCarrierService', args: { name, callbackUrl } }); return { id: 'gid://shopify/DeliveryCarrierService/demo-1' }; }

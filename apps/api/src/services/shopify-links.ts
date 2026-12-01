@@ -189,6 +189,7 @@ export async function publishQbpMatchesJob(
       const vendor = (row.qbp_brand || row.brand || 'UBC').trim();
       const productType = (row.qbp_category || row.category || 'Parts & Components').trim();
       const imageUrls = Array.isArray(row.qbp_images) ? row.qbp_images.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
+      const rowPublish = publishNow && imageUrls.length > 0;
 
       const created = await ctx.connectors.shopify.createDraftProductFromItems({
         title,
@@ -196,7 +197,7 @@ export async function publishQbpMatchesJob(
         productType,
         ...(row.qbp_description ? { descriptionHtml: row.qbp_description } : {}),
         ...(imageUrls.length ? { imageUrls } : {}),
-        status: publishNow ? 'ACTIVE' : 'DRAFT',
+        status: rowPublish ? 'ACTIVE' : 'DRAFT',
         variants: [{
           sku: row.sku,
           barcode,
@@ -387,6 +388,7 @@ export async function publishQbpSpecialOrdersJob(
       const vendor = (row.qbp_brand || row.brand || 'UBC').trim();
       const productType = (row.qbp_category || row.category || 'Parts & Components').trim();
       const imageUrls = Array.isArray(row.qbp_images) ? row.qbp_images.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
+      const rowPublish = publishNow && imageUrls.length > 0;
 
       const created = await ctx.connectors.shopify.createDraftProductFromItems({
         title,
@@ -394,7 +396,7 @@ export async function publishQbpSpecialOrdersJob(
         productType,
         ...(row.qbp_description ? { descriptionHtml: row.qbp_description } : {}),
         ...(imageUrls.length ? { imageUrls } : {}),
-        status: publishNow ? 'ACTIVE' : 'DRAFT',
+        status: rowPublish ? 'ACTIVE' : 'DRAFT',
         tags: ['ubc-special-order'],
         variants: [{
           sku: row.sku,
@@ -458,14 +460,15 @@ export async function publishQbpSpecialOrdersJob(
       await ctx.pool.query(`UPDATE supplier_offers SET variant_id = $2, updated_at = now() WHERE id = $1`, [row.offer_id, variantId]);
 
       const imageUrls = Array.isArray(row.images) ? row.images.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
+      const rowPublish = publishNow && imageUrls.length > 0;
       const created = await ctx.connectors.shopify.createDraftProductFromItems({
         title: row.title.trim(),
         vendor: row.brand.trim() || 'UBC',
         productType: (row.category || 'Parts & Components').trim(),
         ...(row.description ? { descriptionHtml: row.description } : {}),
         ...(imageUrls.length ? { imageUrls } : {}),
-        status: publishNow ? 'ACTIVE' : 'DRAFT',
-        tags: ['ubc-special-order'],
+        status: rowPublish ? 'ACTIVE' : 'DRAFT',
+        tags: rowPublish ? ['ubc-special-order', 'ubc-available'] : ['ubc-special-order'],
         variants: [{
           sku: row.supplier_sku,
           barcode,

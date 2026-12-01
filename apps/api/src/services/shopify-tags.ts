@@ -213,6 +213,7 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
   const info = await ctx.connectors.shopify.getProductsTagInfo(allPids);
   const changes: { id: string; add: string[]; remove: string[] }[] = [];
   const toPublishOnline: string[] = [];
+  const toDraftNoPhoto: string[] = [];
   const wantStoreTag = new Map<string, Set<string>>(); // tag -> products that must have it
   for (const t of Object.values(STORE_TAGS)) wantStoreTag.set(t, new Set());
 
@@ -234,8 +235,16 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
     if (isSpecialOrder && !have.has('ubc-special-order')) add.push('ubc-special-order');
     if (!isSpecialOrder && have.has('ubc-special-order')) remove.push('ubc-special-order');
 
+    const isAvailableWithPhoto = (inStock || isSpecialOrder) && p.hasPhoto;
+    if (isAvailableWithPhoto && !have.has('ubc-available')) add.push('ubc-available');
+    if (!isAvailableWithPhoto && have.has('ubc-available')) remove.push('ubc-available');
+
+    if (!p.hasPhoto && p.status === 'ACTIVE') {
+      toDraftNoPhoto.push(p.id);
+    }
+
     if (inStock || isSpecialOrder) {
-      if (p.status === 'ACTIVE' && p.publishedAt === null) {
+      if (p.hasPhoto && p.status === 'ACTIVE' && p.publishedAt === null) {
         toPublishOnline.push(p.id);
       }
       const brand = handleize(p.vendor);
@@ -280,6 +289,14 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
     for (const s of stale) {
       try { await ctx.connectors.shopify.updateProductTags(s.id, [], [s.tag]); staleRemoved++; } catch { failed++; }
     }
+  }
+
+  let autoDraftedNoPhoto = 0;
+  if (toDraftNoPhoto.length > 0 && ctx.config.env.SHOPIFY_WRITES_ENABLED) {
+    await ctx.connectors.shopify.setProductsStatus(toDraftNoPhoto, 'DRAFT').catch((err: Error) => {
+      void logError(ctx.pool, { companyId, source: 'job:shopify.sync_tags', message: `draftNoPhoto: ${err.message}` }).catch(() => {});
+    });
+    autoDraftedNoPhoto = toDraftNoPhoto.length;
   }
 
   let autoPublishedToOnlineStore = 0;

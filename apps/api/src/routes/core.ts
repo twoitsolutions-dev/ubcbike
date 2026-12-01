@@ -632,7 +632,10 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!refresh && hit && Date.now() - hit.at < 3 * 60_000) return hit.data;
 
     const shop = String(ctx.config.env.SHOPIFY_SHOP_DOMAIN ?? '').toLowerCase();
-    const raw = await ctx.connectors.shopify.listActiveStockCollectionCoverage();
+    const [raw, missingPhotoRaw] = await Promise.all([
+      ctx.connectors.shopify.listActiveStockCollectionCoverage(),
+      ctx.connectors.shopify.listMissingPhotoProducts(),
+    ]);
 
     const outsideDept: {
       id: string;
@@ -653,31 +656,24 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
     const byType = new Map<string, number>();
     let inDeptCount = 0;
     let outsideAllCount = 0;
-    const noPhotoItems: {
-      id: string;
-      numericId: string;
-      adminUrl: string;
-      title: string;
-      vendor: string;
-      productType: string;
-      totalInventory: number;
-    }[] = [];
+    const noPhotoItems = missingPhotoRaw.map((p) => {
+      const numericId = p.id.split('/').pop() || '';
+      return {
+        id: p.id,
+        numericId,
+        adminUrl: shop ? `https://${shop}/admin/products/${numericId}` : '',
+        title: p.title,
+        vendor: p.vendor,
+        productType: (p.productType || '').trim() || '(empty)',
+        totalInventory: p.totalInventory,
+        status: p.status,
+      };
+    });
 
     for (const p of raw) {
       const numericId = p.id.split('/').pop() || '';
       const adminUrl = shop ? `https://${shop}/admin/products/${numericId}` : '';
       const pt = (p.productType || '').trim() || '(empty)';
-      if (!p.hasPhoto) {
-        noPhotoItems.push({
-          id: p.id,
-          numericId,
-          adminUrl,
-          title: p.title,
-          vendor: p.vendor,
-          productType: pt,
-          totalInventory: p.totalInventory,
-        });
-      }
       const deptCols = p.collections.filter((c) => !GENERAL_HANDLES.has(c.handle));
       if (deptCols.length > 0) {
         inDeptCount++;

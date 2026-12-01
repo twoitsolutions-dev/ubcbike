@@ -28,11 +28,13 @@
   assign alafia_qty = prod_obj.metafields.ubc.alafia_qty.value | default: variant.metafields.ubc.alafia_qty.value | plus: 0
   assign has_tampa = false
   assign has_alafia = false
-  if tampa_qty > 0 or prod_obj.tags contains 'ubc-tampa-stock'
-    assign has_tampa = true
-  endif
-  if alafia_qty > 0 or prod_obj.tags contains 'ubc-alafia-stock'
-    assign has_alafia = true
+  if status != 'special_order' and variant.inventory_quantity > 0
+    if tampa_qty > 0 or prod_obj.tags contains 'ubc-tampa-stock'
+      assign has_tampa = true
+    endif
+    if alafia_qty > 0 or prod_obj.tags contains 'ubc-alafia-stock'
+      assign has_alafia = true
+    endif
   endif
 -%}
 <div class="ubc-availability-group" data-ubc-availability-wrap>

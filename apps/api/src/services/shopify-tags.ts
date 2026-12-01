@@ -107,7 +107,13 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   storage_accessories: ['dept-accessories'],
 };
 
-export function deptTagsForProductType(productType: string): string[] {
+const TRIKE_NON_BIKE_RE = /\b(rack|adapter|kit|liner|basket|canopy|cover|tire|tube|saddle|seat|pedal|wheel|brake|hub|fender|chain|cable)\b/i;
+
+export function deptTagsForProductType(productType: string, title?: string): string[] {
+  const titleStr = String(title || '').trim();
+  if (titleStr && /\btrikes?\b|\btricycles?\b/i.test(titleStr) && !TRIKE_NON_BIKE_RE.test(titleStr)) {
+    return ['dept-bikes', 'dept-trikes'];
+  }
   const key = String(productType || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (!key) return [];
   if (PRODUCT_TYPE_TO_DEPTS[key]) return PRODUCT_TYPE_TO_DEPTS[key];
@@ -191,7 +197,7 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
       const pt = priceTag(p.minPriceCents);
       if (pt && !have.has(pt)) add.push(pt);
       for (const other of PRICE_TAGS) if (other !== pt && have.has(other)) remove.push(other);
-      for (const dt of deptTagsForProductType(p.productType)) {
+      for (const dt of deptTagsForProductType(p.productType, p.title)) {
         if (!have.has(dt)) add.push(dt);
       }
     }

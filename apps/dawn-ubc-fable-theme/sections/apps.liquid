@@ -17,6 +17,9 @@
         if (heading) heading.style.display = 'none';
         var details = document.createElement('details');
         details.className = 'ubc-pdp-accordion ubc-pdp-accordion--app';
+        if (el.classList.contains('workstand-product-specs') || /spec/i.test(titleText)) {
+          details.setAttribute('open', '');
+        }
         var summary = document.createElement('summary');
         summary.className = 'ubc-pdp-accordion__summary';
         var titleSpan = document.createElement('span');

@@ -182,13 +182,14 @@ export function normalizeCyclingCategory(rawCategory?: string | null, title?: st
     !/\b(framesets?|frame\s+only|shoes?|helmets?|tires?|tubes?|saddles?|seats?|back\s*rest|grips?|pedals?|cranks?|chargers?|batter(?:y|ies)|displays?|controllers?|adapters?|racks?|baskets?|bags?|packs?|lights?)\b/.test(titleLower) &&
     (catLower === 'bikes' ||
       catLower.includes('complete bike') ||
+      /\btrikes?\b|\btricycles?\b/.test(catLower) ||
       /^(bike|used\s+bike|trike|tricycle|zz\s+spec)\b/.test(titleLower) ||
       EBIKE_MODEL_RE.test(titleLower) ||
       /\b(tarmac\s+sl|roubaix\s+(?:sl|sw)|epic\s+\d|stumpjumper)\b/.test(titleLower));
 
   if (looksLikeCompleteBike) {
     if (EBIKE_MODEL_RE.test(titleLower)) return 'Electric Bikes';
-    if (/\btrikes?\b|\btricycles?\b/.test(titleLower)) return 'Trikes';
+    if (/\btrikes?\b|\btricycles?\b/.test(titleLower) || /\btrikes?\b|\btricycles?\b/.test(catLower)) return 'Trikes';
     if (KIDS_BMX_RE.test(titleLower)) return 'Kids & BMX Bikes';
     if (/\b(mtb|mountain|full[\s-]?suspension|hardtail|trail|enduro|epic|stumpjumper|\bsj\b|chisel|rockhopper|status|trance|talon|tempt|intrigue|embolden|habit|roscoe|sb1\d\d|asr|sniper|mb\.1)\b/.test(titleLower)) {
       return 'Mountain Bikes';

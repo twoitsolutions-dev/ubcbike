@@ -255,10 +255,10 @@ html, body, .gradient, .color-scheme-1, main#MainContent {
   box-shadow: 0 0 0 1px #14202D !important;
 }
 .product__info-wrapper .product__text {
-  font-size: 12px !important;
-  font-weight: 700 !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
   letter-spacing: 0.08em !important;
-  color: #6B7280 !important;
+  color: #000000 !important;
   margin-bottom: 4px !important;
 }
 .product__info-wrapper .product__title h1,

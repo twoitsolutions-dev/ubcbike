@@ -7,21 +7,51 @@ import { openCreateProduct, openCreateSeparateProducts } from './create-product.
 
 const statusBadge = (s) => h('span.badge', { class: s === 'published' ? 'ok' : s === 'hidden' ? '' : 'warn' }, s);
 
-function catalogSourceBadges(r) {
-  const tags = [];
+function catalogSourceBadges(r, avOverride) {
+  const av = avOverride || r.availability || null;
   const pRef = String(r.productRef || '');
-  if (r.lightspeedItemId || pRef.indexOf('ls-') === 0) tags.push(['Lightspeed', 'ok']);
-  if (r.shopifyVariantId || pRef.indexOf('sp-') === 0) tags.push(['Shopify', '']);
+  const hasLs = Boolean(r.lightspeedItemId || pRef.indexOf('ls-') === 0);
+  const hasWs = Boolean(r.shopifyVariantId || pRef.indexOf('sp-') === 0);
+  const vendors = [];
   const seen = new Set();
   (r.offers || []).forEach((o) => {
     const code = String(o.supplierCode || '').trim().toUpperCase();
     if (code && !seen.has(code)) {
       seen.add(code);
-      tags.push([code, 'violet']);
+      vendors.push(code);
     }
   });
-  if (!tags.length) return h('span.muted', '—');
-  return h('div.chips', tags.map(([label, cls]) => h('span.badge', { class: cls }, label)));
+
+  let primaryLabel = '';
+  let primaryCls = '';
+  if (av && av.status === 'in_stock') {
+    primaryLabel = 'Reading: Lightspeed';
+    primaryCls = 'ok';
+  } else if (av && av.status === 'special_order' && av.bestOffer && av.bestOffer.supplierCode) {
+    primaryLabel = 'Reading: ' + String(av.bestOffer.supplierCode).toUpperCase();
+    primaryCls = 'violet';
+  } else if (hasWs && !hasLs) {
+    primaryLabel = 'Origin: Workstand';
+    primaryCls = 'warn';
+  } else if (hasLs) {
+    primaryLabel = 'Origin: Lightspeed (0)';
+    primaryCls = '';
+  } else if (vendors.length) {
+    primaryLabel = 'Origin: ' + vendors[0];
+    primaryCls = 'violet';
+  }
+
+  const also = [];
+  if (hasLs && primaryLabel.indexOf('Lightspeed') === -1) also.push('Lightspeed');
+  if (hasWs && primaryLabel.indexOf('Workstand') === -1) also.push('Workstand');
+  vendors.forEach((v) => {
+    if (primaryLabel.indexOf(v) === -1) also.push(v);
+  });
+
+  if (!primaryLabel && !also.length) return h('span.muted', '—');
+  return h('div',
+    primaryLabel ? h('div', h('span.badge', { class: primaryCls }, primaryLabel)) : null,
+    also.length ? h('div.small.muted', 'Also: ' + also.join(', ')) : null);
 }
 
 export function itemSearchTabs(activeKey) {
@@ -213,7 +243,7 @@ export async function renderProductDetail(ctx) {
     h('div.grid.grid-2',
       card('Item Identity & Pricing', h('dl.props',
         h('dt', 'Store ID (System ID)'), h('dd', h('code', it.sku)),
-        h('dt', 'Catalog Source'), h('dd', catalogSourceBadges(it)),
+        h('dt', 'Catalog Source'), h('dd', catalogSourceBadges(it, av)),
         h('dt', 'UPC / EAN'), h('dd', it.upc ? h('code', it.upc) : h('span.muted', 'none')),
         h('dt', 'Vendor ID (Brand SKU / MPN)'), h('dd', it.mpn ? h('code', it.mpn) : '—'),
         h('dt', 'Default Price'), h('dd', h('strong', money(it.compareAtCents && it.compareAtCents > it.priceCents ? it.compareAtCents : it.priceCents))),

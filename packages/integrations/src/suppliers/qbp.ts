@@ -15,11 +15,14 @@ export interface QbpConnectorConfig {
   apiKey?: string;
   baseUrl?: string;
   accountNumber?: string;
+  /** Restrict inventory checks to nearest warehouse codes (defaults to East/Central: Lancaster PA 1100, Minneapolis MN 1000). */
+  warehouses?: string[];
   dealerAccountConfirmed?: boolean;
   fetchFn?: typeof fetch;
 }
 
 const DEFAULT_QBP_CLS_BASE_URL = 'https://cls.qbp.com/api3';
+export const DEFAULT_QBP_WAREHOUSES = ['1100', '1000'] as const;
 
 function toCents(val: unknown): number | null {
   if (typeof val === 'number' && Number.isFinite(val) && val > 0) return Math.round(val * 100);
@@ -139,6 +142,7 @@ export class QbpSupplierConnector implements SupplierConnector {
 
   private readonly apiKey: string;
   private readonly baseUrl: string;
+  private readonly warehouses?: readonly string[];
   private readonly dealerAccountConfirmed: boolean;
   private readonly fetchFn: typeof fetch;
   private cachedCodes: string[] | null = null;
@@ -149,6 +153,7 @@ export class QbpSupplierConnector implements SupplierConnector {
   constructor(cfg: QbpConnectorConfig) {
     this.apiKey = (cfg.apiKey ?? '').trim();
     this.baseUrl = (cfg.baseUrl?.trim() || DEFAULT_QBP_CLS_BASE_URL).replace(/\/+$/, '');
+    this.warehouses = cfg.warehouses?.length ? cfg.warehouses : undefined;
     this.dealerAccountConfirmed = cfg.dealerAccountConfirmed ?? true;
     this.fetchFn = cfg.fetchFn ?? fetch;
   }
@@ -239,6 +244,7 @@ export class QbpSupplierConnector implements SupplierConnector {
   }
 
   private async ensureWarehouses(): Promise<string[]> {
+    if (this.warehouses?.length) return [...this.warehouses];
     if (this.cachedWarehouses) return this.cachedWarehouses;
     const data = await this.request<unknown>('/1/warehouse');
     const arr = Array.isArray(data)
@@ -249,7 +255,10 @@ export class QbpSupplierConnector implements SupplierConnector {
     const codes = arr
       .map((w) => (typeof w === 'string' ? w.trim() : String((w as Record<string, unknown>)?.code ?? '').trim()))
       .filter(Boolean);
-    this.cachedWarehouses = codes.length ? codes : ['1000', '1100', '1200', '1300'];
+    const preferred = codes.filter((c) => (DEFAULT_QBP_WAREHOUSES as readonly string[]).includes(c));
+    this.cachedWarehouses = preferred.length
+      ? preferred
+      : (codes.length ? codes : [...DEFAULT_QBP_WAREHOUSES]);
     return this.cachedWarehouses;
   }
 

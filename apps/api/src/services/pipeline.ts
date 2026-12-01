@@ -4,12 +4,14 @@ import {
   type SyncStream,
 } from '@ubc/shared';
 import {
+  computeAvailability,
   evaluateFeedWatchdog,
   isStreamDue,
   type ShopifyCleanVariantPayload,
 } from '@ubc/business-rules';
 import type { Pool, PoolClient } from '@ubc/database';
 import { audit, logError } from './audit.js';
+import { getSettings, rowToItem } from './catalog.js';
 import type { AppContext } from './context.js';
 import { enqueue } from './jobs.js';
 
@@ -644,11 +646,13 @@ export async function flushUpdateOnlyToShopify(
   const pushStock = ctx.config.env.SHOPIFY_PUSH_STOCK !== false && locMap.size > 0;
 
   const rows = await ctx.pool.query<{
-    id: number; variant_id: string; price_cents: number | null; compare_at_cents: number | null; map_cents: number | null; on_hand: number;
+    id: number; variant_id: string; product_status: string; price_cents: number | null; compare_at_cents: number | null; map_cents: number | null; on_hand: number;
   }>(
-    `SELECT oss.id, oss.variant_id, v.price_cents, ${EFFECTIVE_COMPARE_AT} AS compare_at_cents, v.map_cents,
+    `SELECT oss.id, oss.variant_id, p.status AS product_status, v.price_cents, ${EFFECTIVE_COMPARE_AT} AS compare_at_cents, v.map_cents,
             COALESCE((SELECT sum(il.on_hand)::int FROM inventory_levels il WHERE il.variant_id = v.id), 0) AS on_hand
-     FROM outbound_sync_staging oss JOIN variants v ON v.id = oss.variant_id
+     FROM outbound_sync_staging oss
+     JOIN variants v ON v.id = oss.variant_id
+     JOIN products p ON p.id = v.product_id
      WHERE oss.company_id = $1 AND oss.status = 'pending' AND oss.decision = 'ready_for_shopify'
      ORDER BY oss.updated_at ASC LIMIT $2`,
     [companyId, opts.limit],
@@ -810,6 +814,50 @@ export async function flushUpdateOnlyToShopify(
     }
   }
 
+  // Push Special Order / In-Stock / Unavailable policy & ubc.availability metafields (never for archived/hidden items).
+  let availabilityUpdated = 0;
+  const activeAvailVariantIds = [...new Set(
+    rows.rows
+      .filter((r) => r.product_status !== 'hidden' && !failedVariantIds.has(r.variant_id) && !deletedLinkVariantIds.has(r.variant_id) && linksByVariant.has(r.variant_id))
+      .map((r) => r.variant_id),
+  )];
+  if (activeAvailVariantIds.length > 0) {
+    const settings = await getSettings(ctx.pool, companyId);
+    const catRes = await ctx.pool.query(
+      `SELECT * FROM catalog_items WHERE company_id = $1 AND id = ANY($2::uuid[])`,
+      [companyId, activeAvailVariantIds],
+    );
+    const availUpdates: {
+      variantId: string;
+      availability: 'in_stock' | 'special_order' | 'unavailable';
+      leadTimeDays: number | null;
+      clickAndCollectOnly: boolean;
+    }[] = [];
+    for (const raw of catRes.rows) {
+      const item = rowToItem(raw as never);
+      const qbpJbiOffers = item.offers.filter((o) => o.supplierCode === 'QBP' || o.supplierCode === 'JBI');
+      const av = computeAvailability({ ...item, offers: qbpJbiOffers }, settings.availability);
+      const clickAndCollectOnly = item.brand.toLowerCase() === 'specialized' && item.category.toLowerCase().includes('bike');
+      for (const link of linksByVariant.get(item.id) ?? []) {
+        availUpdates.push({
+          variantId: link.shopify_variant_id,
+          availability: av.shopify.availabilityMetafield,
+          leadTimeDays: av.shopify.leadTimeDays,
+          clickAndCollectOnly,
+        });
+      }
+    }
+    for (let i = 0; i < availUpdates.length; i += 25) {
+      const chunk = availUpdates.slice(i, i + 25);
+      try {
+        await ctx.connectors.shopify.setVariantFulfillmentMetafields(chunk);
+        availabilityUpdated += chunk.length;
+      } catch (err) {
+        await logError(ctx.pool, { companyId, source: 'pipeline:update_only_availability', message: (err as Error).message }).catch(() => {});
+      }
+    }
+  }
+
   const pushedIds = rows.rows.filter((r) => okRows.has(r.id) && !failedVariantIds.has(r.variant_id) && !deletedLinkVariantIds.has(r.variant_id)).map((r) => r.id);
   const failedIds = rows.rows.filter((r) => okRows.has(r.id) && failedVariantIds.has(r.variant_id) && !deletedLinkVariantIds.has(r.variant_id)).map((r) => r.id);
   if (pushedIds.length) {
@@ -845,7 +893,7 @@ export async function flushUpdateOnlyToShopify(
   }
 
   const summary = {
-    mode: 'update_only', shop, staged: rows.rows.length, pushed: pushedIds.length, pricesChanged, stockChanged,
+    mode: 'update_only', shop, staged: rows.rows.length, pushed: pushedIds.length, pricesChanged, stockChanged, availabilityUpdated,
     notInStore: notInStore.length, heldMap: heldMap.length, failed: failedIds.length, chainedNext,
   };
   await audit(ctx.pool, { companyId, action: 'pipeline.flushed_to_shopify', detail: summary });

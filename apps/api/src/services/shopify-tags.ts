@@ -1,4 +1,5 @@
 import { audit, logError } from './audit.js';
+import { getSettings } from './catalog.js';
 import type { AppContext } from './context.js';
 
 /**
@@ -170,13 +171,33 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
     stockBy.set(r.pid, m);
   }
 
-  const info = await ctx.connectors.shopify.getProductsTagInfo([...stockBy.keys()]);
+  const settings = await getSettings(ctx.pool, companyId);
+  const specialOrderRes = await ctx.pool.query<{ pid: string }>(
+    `SELECT DISTINCT l.shopify_product_id AS pid
+     FROM shopify_variant_links l
+     JOIN variants v ON v.id = l.variant_id
+     JOIN products p ON p.id = v.product_id
+     JOIN supplier_offers so ON so.variant_id = v.id AND so.company_id = l.company_id
+     JOIN suppliers s ON s.id = so.supplier_id
+     WHERE l.company_id = $1 AND l.shop_domain = $2
+       AND p.status <> 'hidden'
+       AND s.code IN ('QBP', 'JBI')
+       AND so.qty_available > $3
+       AND so.reported_at >= now() - ($4::int * interval '1 hour')`,
+    [companyId, shop, settings.availability.supplierSafetyQty, settings.availability.maxOfferAgeHours],
+  );
+  const specialOrderPids = new Set(specialOrderRes.rows.map((r) => r.pid));
+
+  const allPids = [...new Set([...stockBy.keys(), ...specialOrderPids])];
+  const info = await ctx.connectors.shopify.getProductsTagInfo(allPids);
   const changes: { id: string; add: string[]; remove: string[] }[] = [];
   const toPublishOnline: string[] = [];
   const wantStoreTag = new Map<string, Set<string>>(); // tag -> products that must have it
   for (const t of Object.values(STORE_TAGS)) wantStoreTag.set(t, new Set());
 
   for (const p of info) {
+    // Never show or publish archived Shopify products.
+    if (p.status === 'ARCHIVED') continue;
     const stock = stockBy.get(p.id) ?? {};
     const have = new Set(p.tags.map((t) => t.toLowerCase()));
     const add: string[] = [];
@@ -188,7 +209,11 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
       if (has && !have.has(tag)) add.push(tag);
       if (!has && have.has(tag)) remove.push(tag);
     }
-    if (inStock) {
+    const isSpecialOrder = !inStock && specialOrderPids.has(p.id);
+    if (isSpecialOrder && !have.has('ubc-special-order')) add.push('ubc-special-order');
+    if (!isSpecialOrder && have.has('ubc-special-order')) remove.push('ubc-special-order');
+
+    if (inStock || isSpecialOrder) {
       if (p.status === 'ACTIVE' && p.publishedAt === null) {
         toPublishOnline.push(p.id);
       }

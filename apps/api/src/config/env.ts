@@ -57,6 +57,7 @@ const schema = z.object({
   QBP_API_KEY: z.string().optional(),
   QBP_API_BASE_URL: z.string().optional(),
   QBP_ACCOUNT_NUMBER: z.string().optional(),
+  QBP_WAREHOUSES: z.string().optional(),
   QBP_DEALER_AUTHORIZED: z.string().optional(),
   JBI_ACCOUNT_NUMBER: z.string().optional(),
   JBI_API_KEY: z.string().optional(),

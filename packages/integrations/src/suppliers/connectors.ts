@@ -126,6 +126,7 @@ export function liveQbp(env: Record<string, string | undefined>) {
     apiKey: env.QBP_API_KEY,
     baseUrl: env.QBP_API_BASE_URL,
     accountNumber: env.QBP_ACCOUNT_NUMBER,
+    warehouses: env.QBP_WAREHOUSES ? env.QBP_WAREHOUSES.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
     dealerAccountConfirmed: env.QBP_DEALER_AUTHORIZED !== 'false',
   });
 }

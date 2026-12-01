@@ -305,7 +305,8 @@ export async function publishQbpSpecialOrdersJob(
   const minQty = settings.availability.supplierSafetyQty;
   const maxAgeHours = settings.availability.maxOfferAgeHours;
 
-  // 1. Lightspeed items with 0 physical stock that match an in-stock QBP offer and aren't in Shopify yet.
+  // 1. Lightspeed items with 0 physical stock that have fresh stock in QBP or JBI and aren't in Shopify yet
+  // (preferring QBP photos/description when available).
   const lsZeroRes = await ctx.pool.query<{
     id: string; title: string; sku: string; upc: string; price_cents: number; compare_at_cents: number | null; cost_cents: number | null;
     brand: string; category: string; qbp_title: string | null; qbp_brand: string | null; qbp_category: string | null;
@@ -321,19 +322,25 @@ export async function publishQbpSpecialOrdersJob(
      FROM variants v
      JOIN products p ON p.id = v.product_id AND p.company_id = v.company_id
      JOIN supplier_offers so ON so.company_id = v.company_id AND so.variant_id = v.id
-     JOIN suppliers s ON s.id = so.supplier_id AND s.code = 'QBP'
+     JOIN suppliers s ON s.id = so.supplier_id AND s.code IN ('QBP', 'JBI')
      WHERE v.company_id = $1
        AND p.status <> 'hidden'
        AND v.upc IS NOT NULL AND v.upc <> ''
-       AND so.qty_available > $3
-       AND so.reported_at >= now() - ($4::int * interval '1 hour')
+       AND EXISTS (
+         SELECT 1 FROM supplier_offers so_avail
+         JOIN suppliers s_avail ON s_avail.id = so_avail.supplier_id
+         WHERE so_avail.company_id = v.company_id AND so_avail.variant_id = v.id
+           AND s_avail.code IN ('QBP', 'JBI')
+           AND so_avail.qty_available > $3
+           AND so_avail.reported_at >= now() - ($4::int * interval '1 hour')
+       )
        AND COALESCE((SELECT sum(il.on_hand)::int FROM inventory_levels il WHERE il.variant_id = v.id), 0) <= 0
        AND NOT EXISTS (
          SELECT 1 FROM shopify_variant_links l
          WHERE l.company_id = v.company_id AND l.variant_id = v.id AND l.shop_domain = $2
        )
        AND (v.price_cents > 0 OR COALESCE(so.msrp_cents, 0) > 0 OR COALESCE(so.map_cents, 0) > 0)
-     ORDER BY v.id, (so.images IS NOT NULL AND jsonb_array_length(to_jsonb(so.images)) > 0) DESC, so.reported_at DESC
+     ORDER BY v.id, (s.code = 'QBP') DESC, (so.images IS NOT NULL AND jsonb_array_length(to_jsonb(so.images)) > 0) DESC, so.reported_at DESC
      LIMIT $5`,
     [companyId, shop, minQty, maxAgeHours, limit],
   );

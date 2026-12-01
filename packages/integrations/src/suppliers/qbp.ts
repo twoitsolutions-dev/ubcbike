@@ -311,19 +311,39 @@ export class QbpSupplierConnector implements SupplierConnector {
       const rows = Array.isArray(data)
         ? data
         : (data && typeof data === 'object')
-          ? ((data as Record<string, unknown>).inventory ??
+          ? ((data as Record<string, unknown>).inventories ??
+            (data as Record<string, unknown>).inventory ??
             (data as Record<string, unknown>).items ??
+            (data as Record<string, unknown>).results ??
             (data as Record<string, unknown>).data ??
             [])
           : [];
       if (Array.isArray(rows)) {
+        const whSet = new Set(warehouses.map((w) => w.toUpperCase()));
         for (const r of rows) {
           if (!r || typeof r !== 'object') continue;
           const o = r as Record<string, unknown>;
           const sku = String(o.productCode ?? o.code ?? o.sku ?? '').trim();
-          const qty = Number(o.quantity ?? o.qtyAvailable ?? o.available ?? 0);
-          if (sku && Number.isFinite(qty)) {
-            bySku.set(sku, (bySku.get(sku) ?? 0) + Math.max(0, Math.trunc(qty)));
+          if (!sku) continue;
+          const nested = o.warehouseInventory ?? o.warehouses ?? o.locations;
+          if (Array.isArray(nested)) {
+            let sum = 0;
+            for (const nw of nested) {
+              if (!nw || typeof nw !== 'object') continue;
+              const no = nw as Record<string, unknown>;
+              const wCode = String(no.warehouseCode ?? no.code ?? no.warehouse ?? '').trim().toUpperCase();
+              if (wCode && whSet.size && !whSet.has(wCode)) continue;
+              const q = Number(no.quantity ?? no.qtyAvailable ?? no.available ?? no.onHand ?? 0);
+              if (Number.isFinite(q) && q > 0) sum += Math.trunc(q);
+            }
+            if (sum > 0) bySku.set(sku, (bySku.get(sku) ?? 0) + sum);
+            continue;
+          }
+          const wCode = String(o.warehouseCode ?? o.warehouse ?? '').trim().toUpperCase();
+          if (wCode && whSet.size && !whSet.has(wCode)) continue;
+          const qty = Number(o.quantity ?? o.qtyAvailable ?? o.available ?? o.onHand ?? 0);
+          if (Number.isFinite(qty) && qty > 0) {
+            bySku.set(sku, (bySku.get(sku) ?? 0) + Math.trunc(qty));
           }
         }
       }

@@ -79,7 +79,7 @@
         {%- elsif status == 'in_stock' -%}
           <span class="ubc-pill ubc-pill--ok">AVAILABLE</span>
         {%- elsif status == 'special_order' -%}
-          <span class="ubc-pill ubc-pill--ok">WAREHOUSE</span>
+          <span class="ubc-pill ubc-pill--warn">SPECIAL ORDER</span>
         {%- else -%}
           <span class="ubc-pill ubc-pill--muted">UNAVAILABLE</span>
         {%- endif -%}
@@ -100,7 +100,7 @@
           {%- if lead != blank -%}
             Ships in {{ lead }} business days
           {%- else -%}
-            Ships from supplier warehouse
+            Ships in 4–5 business days
           {%- endif -%}
         {%- else -%}
           Currently out of stock
@@ -110,7 +110,7 @@
   </div>
   {%- if status == 'special_order' -%}
     <div style="margin-top:0.75rem;padding:0.7rem 0.85rem;border-radius:10px;background:#FBF7EE;border:1px solid #E5D4B3;color:#4B3510;font-size:1.25rem;line-height:1.45;">
-      <strong>What is Special Order?</strong> This item is in stock at our nearest partner warehouse and ordered for you when you check out.
+      <strong>What is Special Order?</strong> This item is ordered specifically for you when you check out.
       {% if lead != blank %}Estimated arrival: <strong>{{ lead }} business days</strong>.{% else %}Estimated arrival: <strong>4–5 business days</strong>.{% endif %}
       Choose <strong>Store Pickup</strong> (UBC notifies you when ready) or <strong>Online Delivery</strong> (shipped to your door{% if pickup_only %} — in-store pickup only for complete bikes{% endif %}).
     </div>

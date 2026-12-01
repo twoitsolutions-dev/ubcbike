@@ -510,13 +510,13 @@ describe('supplier feeds and connectors (QBP, JBI, Specialized)', () => {
     expect(calls.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('live JBI v3 connector verifies Token-key auth, sums warehouse stock, and blocks unapproved PO writes', async () => {
+  it('live JBI v3 connector verifies Token-key auth, sums approved warehouse stock only, and blocks unapproved PO writes', async () => {
     const mockFetch: typeof fetch = async (url, init) => {
       const u = String(url);
       expect((init?.headers as Record<string, string>)['Token-key']).toBe('jbi-token');
       expect(u).toContain('/customer/v3/inventory/153');
       return new Response(JSON.stringify([
-        { partNumber: '12345', warehouses: { FL: 4, NC: 2, NY: 0 } },
+        { partNumber: '12345', warehouses: { FL: 4, NC: 2, NY: 9, CA: 5 } },
       ]), { status: 200 });
     };
 
@@ -537,9 +537,10 @@ describe('supplier feeds and connectors (QBP, JBI, Specialized)', () => {
     })).rejects.toBeInstanceOf(WritesDisabledError);
   });
 
-  it('parses JBI FTP inv_loc.txt (headerless) and inv_mast.txt per official PDF layout', () => {
+  it('parses JBI FTP inv_loc.txt (headerless) and inv_mast.txt per official PDF layout, summing only FL/AL/TX/NC/PA', () => {
+    // Columns: 0=id, 1=FL, 2=NY, 3=AL, 4=IN, 5=PA, 6=MN, 7=TX, 8=CO, 9=WA, 10=FCL, 11=CA, 12=NC, 13=upc, 14=avail_total
     const loc = [
-      'JBI-101\t4\t2\t0\t1\t0\t0\t0\t0\t0\t0\t0\t0\t4019238054408\t7',
+      'JBI-101\t4\t9\t2\t1\t1\t0\t0\t0\t0\t0\t5\t0\t4019238054408\t22',
       'JBI-DEL\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t111111111111\t0',
     ].join('\n');
     const stock = parseJbiInvLoc(loc);

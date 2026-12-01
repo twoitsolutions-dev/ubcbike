@@ -65,6 +65,7 @@ const schema = z.object({
   JBI_FTP_HOST: z.string().optional(),
   JBI_FTP_USER: z.string().optional(),
   JBI_FTP_PASSWORD: z.string().optional(),
+  JBI_WAREHOUSES: z.string().optional(),
   JBI_FEED_URL: z.string().optional(),
   JBI_FEED_CREDENTIAL: z.string().optional(),
   JBI_DEALER_AUTHORIZED: z.string().optional(),

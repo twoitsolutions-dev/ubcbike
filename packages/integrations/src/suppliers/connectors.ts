@@ -139,6 +139,7 @@ export function liveJbi(env: Record<string, string | undefined>) {
     ftpHost: env.JBI_FTP_HOST,
     ftpUser: env.JBI_FTP_USER,
     ftpPassword: env.JBI_FTP_PASSWORD,
+    warehouses: env.JBI_WAREHOUSES ? env.JBI_WAREHOUSES.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean) : undefined,
     dealerAccountConfirmed: env.JBI_DEALER_AUTHORIZED !== 'false',
     orderWritesEnabled: env.JBI_ORDER_WRITES_ENABLED === 'true',
   });

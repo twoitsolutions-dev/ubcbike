@@ -23,6 +23,7 @@ export interface JbiConnectorConfig {
   ftpHost?: string;
   ftpUser?: string;
   ftpPassword?: string;
+  warehouses?: string[];
   dealerAccountConfirmed?: boolean;
   orderWritesEnabled?: boolean;
   fetchFn?: typeof fetch;
@@ -30,49 +31,62 @@ export interface JbiConnectorConfig {
 
 const DEFAULT_JBI_BASE_URL = 'https://api.jbi.bike';
 const DEFAULT_JBI_FTP_HOST = 'ftp.jbi.bike';
-const JBI_WAREHOUSE_CODES = ['FL', 'NC', 'NY', 'AL', 'IN', 'PA', 'MN', 'TX', 'CO', 'WA', 'CA'] as const;
+/** UBC-approved JBI warehouses: Miami (FL), Alabama (AL), Texas (TX), North Carolina (NC), Pennsylvania (PA). */
+export const DEFAULT_JBI_WAREHOUSES = ['FL', 'AL', 'TX', 'NC', 'PA'] as const;
+const JBI_INV_LOC_COL_BY_CODE: Record<string, number> = {
+  FL: 1, NY: 2, AL: 3, IN: 4, PA: 5, MN: 6, TX: 7, CO: 8, WA: 9, FCL: 10, CA: 11, NC: 12,
+};
 
-function parseJbiRowQty(row: Record<string, unknown>): { sku: string; qty: number } | null {
+function parseJbiRowQty(row: Record<string, unknown>, allowedWarehouses: readonly string[]): { sku: string; qty: number } | null {
   const skuRaw = row.partNumber ?? row.PartNumber ?? row.part_number ?? row.item_id ?? row.sku;
   if (typeof skuRaw !== 'string' && typeof skuRaw !== 'number') return null;
   const sku = String(skuRaw).trim();
   if (!sku) return null;
 
+  const warehouses = (row.warehouses && typeof row.warehouses === 'object')
+    ? (row.warehouses as Record<string, unknown>)
+    : row;
+  let foundWarehouseField = false;
+  let sum = 0;
+  for (const code of allowedWarehouses) {
+    const val = warehouses[code] ?? warehouses[code.toLowerCase()];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      foundWarehouseField = true;
+      sum += Math.max(0, Math.trunc(val));
+    }
+  }
+  if (foundWarehouseField) return { sku, qty: sum };
+
   const directTotal = row.total ?? row.Total ?? row.avail_total ?? row.totalAvailable ?? row.qtyAvailable;
   if (typeof directTotal === 'number' && Number.isFinite(directTotal)) {
     return { sku, qty: Math.max(0, Math.trunc(directTotal)) };
   }
-
-  let sum = 0;
-  const warehouses = (row.warehouses && typeof row.warehouses === 'object')
-    ? (row.warehouses as Record<string, unknown>)
-    : row;
-  for (const code of JBI_WAREHOUSE_CODES) {
-    const val = warehouses[code] ?? warehouses[code.toLowerCase()];
-    if (typeof val === 'number' && Number.isFinite(val)) sum += Math.max(0, Math.trunc(val));
-  }
-  return { sku, qty: sum };
+  return { sku, qty: 0 };
 }
 
 /**
- * Parse JBI `inv_loc.txt` (tab-delimited, NO header row).
+ * Parse JBI `inv_loc.txt` (tab-delimited, NO header row), summing only the allowed warehouses
+ * (default: FL, AL, TX, NC, PA).
  * Col A (0)=item_id, B..M (1..12)=FL,NY,AL,IN,PA,MN,TX,CO,WA,FCL,CA,NC, N (13)=upc_ean, O (14)=avail_total.
  */
-export function parseJbiInvLoc(text: string): Map<string, number> {
+export function parseJbiInvLoc(
+  text: string,
+  allowedWarehouses: readonly string[] = DEFAULT_JBI_WAREHOUSES,
+): Map<string, number> {
   const map = new Map<string, number>();
+  const colsToSum = allowedWarehouses
+    .map((c) => JBI_INV_LOC_COL_BY_CODE[c.toUpperCase()])
+    .filter((i): i is number => i !== undefined);
+
   for (const rawLine of text.split(/\r?\n/)) {
     if (!rawLine.trim()) continue;
     const cols = rawLine.split('\t');
     const sku = (cols[0] ?? '').trim();
     if (!sku || sku.toLowerCase() === 'item_id') continue;
-    const totalRaw = (cols[14] ?? '').trim();
-    let qty = Number.parseInt(totalRaw, 10);
-    if (!Number.isFinite(qty)) {
-      qty = 0;
-      for (let i = 1; i <= 12; i++) {
-        const n = Number.parseInt((cols[i] ?? '').trim(), 10);
-        if (Number.isFinite(n) && n > 0) qty += n;
-      }
+    let qty = 0;
+    for (const idx of colsToSum) {
+      const n = Number.parseInt((cols[idx] ?? '').trim(), 10);
+      if (Number.isFinite(n) && n > 0) qty += n;
     }
     map.set(sku, Math.max(0, qty));
   }
@@ -165,6 +179,7 @@ export class JbiSupplierConnector implements SupplierConnector {
   private readonly ftpHost: string;
   private readonly ftpUser: string;
   private readonly ftpPassword: string;
+  private readonly warehouses: readonly string[];
   private readonly dealerAccountConfirmed: boolean;
   private readonly orderWritesEnabled: boolean;
   private readonly fetchFn: typeof fetch;
@@ -177,6 +192,7 @@ export class JbiSupplierConnector implements SupplierConnector {
     this.ftpHost = (cfg.ftpHost?.trim() || DEFAULT_JBI_FTP_HOST);
     this.ftpUser = (cfg.ftpUser?.trim() || this.accountNumber);
     this.ftpPassword = (cfg.ftpPassword ?? '').trim();
+    this.warehouses = cfg.warehouses?.length ? cfg.warehouses : DEFAULT_JBI_WAREHOUSES;
     this.dealerAccountConfirmed = cfg.dealerAccountConfirmed ?? true;
     this.orderWritesEnabled = cfg.orderWritesEnabled ?? false;
     this.fetchFn = cfg.fetchFn ?? fetch;
@@ -247,7 +263,7 @@ export class JbiSupplierConnector implements SupplierConnector {
       return {
         system: 'jbi',
         status: 'connected',
-        detail: `JBI API v3${ftpNote} connected (${this.baseUrl}, account ${this.accountNumber})`,
+        detail: `JBI API v3${ftpNote} connected (${this.baseUrl}, account ${this.accountNumber}, warehouses: ${this.warehouses.join(',')})`,
         missing: [],
         checkedAt,
         writesEnabled: this.orderWritesEnabled,
@@ -280,7 +296,7 @@ export class JbiSupplierConnector implements SupplierConnector {
       let stockBySku: Map<string, number> | undefined;
       try {
         const locText = await downloadFtpText(client, 'inv_loc.txt');
-        stockBySku = parseJbiInvLoc(locText);
+        stockBySku = parseJbiInvLoc(locText, this.warehouses);
       } catch {
         // Proceed with inv_mast.txt even if inv_loc.txt is momentarily rotating.
       }
@@ -310,7 +326,7 @@ export class JbiSupplierConnector implements SupplierConnector {
           : [];
       for (const r of rows) {
         if (!r || typeof r !== 'object') continue;
-        const parsed = parseJbiRowQty(r as Record<string, unknown>);
+        const parsed = parseJbiRowQty(r as Record<string, unknown>, this.warehouses);
         if (parsed) bySku.set(parsed.sku, parsed.qty);
       }
     }

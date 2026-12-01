@@ -259,6 +259,10 @@ html, body, .gradient, .color-scheme-1, main#MainContent {
   padding: 4px !important;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
+.product__media-wrapper > media-gallery.product__column-sticky {
+  position: static !important;
+  top: auto !important;
+}
 .ubc-pdp-trust-card {
   position: relative;
   z-index: 1;

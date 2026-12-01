@@ -413,21 +413,21 @@
             class="ubc-store-btn{% if active_store_tag == 'ubc-tampa-stock' %} is-active{% endif %}"
             href="{{ tampa_href }}"
           >
-            UBC Tampa Showroom{% if tampa_total > 0 and collection.handle == 'all' or collection.handle == 'in-stock-tampa' or collection.handle == 'in-stock-alafia' %} ({{ tampa_total }}){% endif %}
+            UBC Tampa Showroom
           </a>
           {%- if alafia_total > 0 -%}
             <a
               class="ubc-store-btn ubc-store-btn--alafia{% if collection.handle == 'in-stock-alafia' or active_store_tag == 'ubc-alafia-stock' %} is-active{% endif %}"
               href="{{ alafia_col_href }}"
             >
-              Alafia Park Stock ({{ alafia_total }})
+              Alafia Park Stock
             </a>
           {%- endif -%}
           <a
             class="ubc-store-btn{% if active_store_tag == 'ubc-special-order' %} is-active{% endif %}"
             href="{{ warehouse_href }}"
           >
-            Warehouse (Special Order){% if warehouse_total > 0 and collection.handle == 'all' or collection.handle == 'in-stock-tampa' or collection.handle == 'in-stock-alafia' %} ({{ warehouse_total }}){% endif %}
+            Warehouse (Special Order)
           </a>
         </div>
       {%- endif -%}

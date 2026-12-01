@@ -22,36 +22,43 @@ function catalogSourceBadges(r, avOverride) {
     }
   });
 
-  let primaryLabel = '';
-  let primaryCls = '';
-  if (av && av.status === 'in_stock') {
-    primaryLabel = 'Reading: Lightspeed';
-    primaryCls = 'ok';
-  } else if (av && av.status === 'special_order' && av.bestOffer && av.bestOffer.supplierCode) {
-    primaryLabel = 'Reading: ' + String(av.bestOffer.supplierCode).toUpperCase();
-    primaryCls = 'violet';
-  } else if (hasWs && !hasLs) {
-    primaryLabel = 'Origin: Workstand';
-    primaryCls = 'warn';
+  // Content origin: where the product's listing/photos/description come from.
+  let originLabel = 'Lightspeed';
+  let originCls = '';
+  if (pRef.indexOf('sup-qbp') === 0) {
+    originLabel = 'QBP';
+    originCls = 'violet';
+  } else if (pRef.indexOf('sup-jbi') === 0) {
+    originLabel = 'JBI';
+    originCls = 'violet';
+  } else if (pRef.indexOf('sup-hlc') === 0) {
+    originLabel = 'HLC';
+    originCls = 'violet';
+  } else if (pRef.indexOf('sup-spe') === 0) {
+    originLabel = 'SPE';
+    originCls = 'violet';
+  } else if (hasWs) {
+    originLabel = 'Workstand';
+    originCls = 'warn';
   } else if (hasLs) {
-    primaryLabel = 'Origin: Lightspeed (0)';
-    primaryCls = '';
+    originLabel = 'Lightspeed';
+    originCls = 'ok';
   } else if (vendors.length) {
-    primaryLabel = 'Origin: ' + vendors[0];
-    primaryCls = 'violet';
+    originLabel = vendors[0];
+    originCls = 'violet';
   }
 
-  const also = [];
-  if (hasLs && primaryLabel.indexOf('Lightspeed') === -1) also.push('Lightspeed');
-  if (hasWs && primaryLabel.indexOf('Workstand') === -1) also.push('Workstand');
+  const extras = [];
+  if (hasLs && originLabel !== 'Lightspeed') {
+    extras.push(av && av.status === 'in_stock' ? 'Lightspeed (in stock)' : 'Lightspeed');
+  }
   vendors.forEach((v) => {
-    if (primaryLabel.indexOf(v) === -1) also.push(v);
+    if (v !== originLabel) extras.push(v);
   });
 
-  if (!primaryLabel && !also.length) return h('span.muted', '—');
   return h('div',
-    primaryLabel ? h('div', h('span.badge', { class: primaryCls }, primaryLabel)) : null,
-    also.length ? h('div.small.muted', 'Also: ' + also.join(', ')) : null);
+    h('div', h('span.badge', { class: originCls }, originLabel)),
+    extras.length ? h('div.small.muted', '+ ' + extras.join(', ')) : null);
 }
 
 export function itemSearchTabs(activeKey) {

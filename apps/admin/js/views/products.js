@@ -7,6 +7,23 @@ import { openCreateProduct, openCreateSeparateProducts } from './create-product.
 
 const statusBadge = (s) => h('span.badge', { class: s === 'published' ? 'ok' : s === 'hidden' ? '' : 'warn' }, s);
 
+function catalogSourceBadges(r) {
+  const tags = [];
+  const pRef = String(r.productRef || '');
+  if (r.lightspeedItemId || pRef.indexOf('ls-') === 0) tags.push(['Lightspeed', 'ok']);
+  if (r.shopifyVariantId || pRef.indexOf('sp-') === 0) tags.push(['Shopify', '']);
+  const seen = new Set();
+  (r.offers || []).forEach((o) => {
+    const code = String(o.supplierCode || '').trim().toUpperCase();
+    if (code && !seen.has(code)) {
+      seen.add(code);
+      tags.push([code, 'violet']);
+    }
+  });
+  if (!tags.length) return h('span.muted', '—');
+  return h('div.chips', tags.map(([label, cls]) => h('span.badge', { class: cls }, label)));
+}
+
 export function itemSearchTabs(activeKey) {
   return sectionTabs([
     ['instock', 'In Stock', '#/products'],
@@ -137,6 +154,7 @@ export async function renderProducts(ctx) {
       { key: 'title', label: 'Item', sortable: true, cls: 'title-cell', render: (r) => h('div', h('a', { href: '#/products/' + r.id }, r.title), h('div.sku', r.sku)) },
       { key: 'brand', label: 'Brand', sortable: true, opt: true },
       { key: 'category', label: 'Category', opt: true },
+      { key: 'source', label: 'Catalog', opt: true, render: (r) => catalogSourceBadges(r) },
       { key: 'price', label: 'Price / Sale', num: true, sortable: true, render: renderItemPriceCell },
       { key: 'margin', label: 'Margin', num: true, sortable: true, opt: true, render: (r) => pct(margin(r.priceCents, r.costCents)) },
       { key: 'avail', label: 'Stock / Vendor', render: (r) => availabilityBadge(r.availability) },
@@ -195,6 +213,7 @@ export async function renderProductDetail(ctx) {
     h('div.grid.grid-2',
       card('Item Identity & Pricing', h('dl.props',
         h('dt', 'Store ID (System ID)'), h('dd', h('code', it.sku)),
+        h('dt', 'Catalog Source'), h('dd', catalogSourceBadges(it)),
         h('dt', 'UPC / EAN'), h('dd', it.upc ? h('code', it.upc) : h('span.muted', 'none')),
         h('dt', 'Vendor ID (Brand SKU / MPN)'), h('dd', it.mpn ? h('code', it.mpn) : '—'),
         h('dt', 'Default Price'), h('dd', h('strong', money(it.compareAtCents && it.compareAtCents > it.priceCents ? it.compareAtCents : it.priceCents))),

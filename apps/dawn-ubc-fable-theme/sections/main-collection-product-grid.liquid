@@ -343,7 +343,7 @@
       <nav class="ubc-dept-pills" aria-label="Store departments">
         {%- if show_back_all -%}
           {%- assign back_all_href = routes.collections_url | append: '/all' -%}
-          {%- if active_store_tag != '' -%}
+          {%- if active_store_tag == 'ubc-tampa-stock' -%}
             {%- assign back_all_href = back_all_href | append: '/' | append: active_store_tag -%}
           {%- endif -%}
           <a class="ubc-dept-pill" href="{{ back_all_href }}">
@@ -357,7 +357,7 @@
           {%- assign dc = collections[dh] -%}
           {%- if dc != blank and dc.products_count > 0 -%}
             {%- assign pill_href = dc.url -%}
-            {%- if active_store_tag != '' -%}
+            {%- if active_store_tag == 'ubc-tampa-stock' -%}
               {%- assign pill_href = dc.url | append: '/' | append: active_store_tag -%}
             {%- endif -%}
             <a
@@ -394,10 +394,7 @@
           if non_store_suffix != ''
             assign tampa_href = tampa_href | append: '+' | append: non_store_suffix
           endif
-          assign alafia_href = base_col_url | append: '/ubc-alafia-stock'
-          if non_store_suffix != ''
-            assign alafia_href = alafia_href | append: '+' | append: non_store_suffix
-          endif
+          assign alafia_col_href = routes.collections_url | append: '/in-stock-alafia'
         -%}
         <div class="ubc-store-bar" role="region" aria-label="Filter by store location">
           <span class="ubc-store-label">Store Location:</span>
@@ -413,11 +410,19 @@
           >
             UBC Tampa Showroom{% if tampa_total > 0 and collection.handle == 'all' or collection.handle == 'in-stock-tampa' or collection.handle == 'in-stock-alafia' %} ({{ tampa_total }}){% endif %}
           </a>
+          {%- if alafia_total > 0 -%}
+            <a
+              class="ubc-store-btn ubc-store-btn--alafia{% if collection.handle == 'in-stock-alafia' or active_store_tag == 'ubc-alafia-stock' %} is-active{% endif %}"
+              href="{{ alafia_col_href }}"
+            >
+              Alafia Park Stock ({{ alafia_total }})
+            </a>
+          {%- endif -%}
           <a
-            class="ubc-store-btn ubc-store-btn--alafia{% if active_store_tag == 'ubc-alafia-stock' %} is-active{% endif %}"
-            href="{{ alafia_href }}"
+            class="ubc-store-btn ubc-store-btn--alafia"
+            href="/pages/bike-rentals"
           >
-            UBC Alafia River Park{% if alafia_total > 0 and collection.handle == 'all' or collection.handle == 'in-stock-tampa' or collection.handle == 'in-stock-alafia' %} ({{ alafia_total }}){% endif %}
+            Alafia Trail Rentals &rarr;
           </a>
         </div>
       {%- endif -%}

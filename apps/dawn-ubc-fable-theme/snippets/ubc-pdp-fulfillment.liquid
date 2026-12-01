@@ -50,6 +50,8 @@
       <div class="ubc-pdp-fulfillment__store">
         {%- if has_tampa and has_alafia -%}
           UBC Tampa &amp; Alafia Park
+        {%- elsif has_tampa -%}
+          UBC Tampa &amp; Alafia Pickup
         {%- elsif has_alafia -%}
           UBC Alafia River Park
         {%- else -%}
@@ -57,10 +59,16 @@
         {%- endif -%}
       </div>
       <div class="ubc-pdp-fulfillment__meta">
-        {%- if has_tampa or has_alafia or status == 'in_stock' -%}
+        {%- if has_tampa and has_alafia -%}
+          <strong>Ready today</strong> &middot; Tampa &amp; Alafia
+        {%- elsif has_tampa -%}
+          <strong>Ready today</strong> at Tampa &middot; Available for Alafia Park pickup
+        {%- elsif has_alafia -%}
+          <strong>Ready today</strong> &middot; Alafia Park
+        {%- elsif status == 'in_stock' -%}
           <strong>Ready today</strong> &middot; Tampa / Alafia
         {%- elsif status == 'special_order' -%}
-          Order for store pickup · We notify when ready
+          Order for store pickup &middot; We notify when ready
         {%- else -%}
           Call (813) 971-2277 to confirm
         {%- endif -%}

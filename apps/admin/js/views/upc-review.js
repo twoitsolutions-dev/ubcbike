@@ -1,6 +1,8 @@
 import { h, mount } from '../ui/dom.js';
-import { card, dataTable, errorBox, loading, pageHead, toast } from '../ui/components.js';
+import { card, dataTable, errorBox, loading, pageHead, pager, toast } from '../ui/components.js';
 import { money } from '../ui/format.js';
+
+const PAGE_SIZE = 100;
 
 function priceCell(cents, compareCents) {
   if (cents === null || cents === undefined) return '—';
@@ -8,13 +10,15 @@ function priceCell(cents, compareCents) {
 }
 
 /**
- * UPC Matches: strict UPC-only matching.
+ * UPC Matches: strict UPC-only matching with server-side pagination.
  * When matched by UPC, displays Store ID (Lightspeed System ID) and Vendor ID (Brand SKU / MPN).
  */
 export async function renderUpcReview(ctx, opts) {
   const embedded = !!(opts && opts.embedded);
   const canWrite = ctx.can('catalog.write');
   let search = '';
+  let offset = 0;
+  let searchTimer = null;
   const host = h('div', loading('Loading UPC matches…'));
   const countBadge = h('span.small.muted', { style: { whiteSpace: 'nowrap' } }, '');
 
@@ -23,33 +27,27 @@ export async function renderUpcReview(ctx, opts) {
     placeholder: 'Search by UPC, Store ID, Vendor ID, or title…',
     style: { flex: '1 1 260px', minWidth: '200px' },
     oninput: (e) => {
-      search = String(e.target.value || '').trim().toLowerCase();
-      renderTable();
+      search = String(e.target.value || '').trim();
+      offset = 0;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => draw(), 250);
     },
   });
 
-  let currentRows = [];
+  const draw = async () => {
+    let data;
+    try {
+      data = await ctx.api.upcReview('approved', undefined, {
+        limit: PAGE_SIZE,
+        offset,
+        q: search || undefined,
+      });
+    } catch (e) { mount(host, errorBox(e)); return; }
+    if (!ctx.isCurrent()) return;
 
-  const renderTable = () => {
-    const filtered = search
-      ? currentRows.filter((p) => {
-        const hay = [
-          p.ls_upc,
-          p.shopify_barcode,
-          p.ls_sku,
-          p.ls_item_id,
-          p.vendor_id,
-          p.ls_mpn,
-          p.ls_title,
-          p.shopify_title,
-        ].filter(Boolean).join(' ').toLowerCase();
-        return hay.includes(search);
-      })
-      : currentRows;
-
-    countBadge.textContent = filtered.length.toLocaleString('en-US')
-      + (filtered.length !== currentRows.length ? ' of ' + currentRows.length.toLocaleString('en-US') : '')
-      + ' UPC matches';
+    const rows = (data.proposals || []).filter((p) => p.kind !== 'remove');
+    const total = typeof data.total === 'number' ? data.total : rows.length;
+    countBadge.textContent = total.toLocaleString('en-US') + ' UPC matches';
 
     const table = dataTable({
       columns: [
@@ -62,23 +60,21 @@ export async function renderUpcReview(ctx, opts) {
         { key: 'ls$', label: 'Lightspeed Price', num: true, render: (p) => priceCell(p.ls_price_cents, p.ls_compare_at_cents) },
         { key: 'now', label: 'Shopify Now', num: true, opt: true, render: (p) => priceCell(p.shopify_price_cents, p.shopify_compare_at_cents) },
       ],
-      rows: filtered,
+      rows,
       empty: search ? 'No UPC matches found for "' + search + '".' : 'No UPC matches yet.',
     });
 
-    mount(host,
-      card(null, table, { flush: true }),
-      currentRows.length >= 1000 ? h('p.small.muted', 'Showing the first 1,000 UPC matches. Use the search box to narrow down.') : null);
-  };
+    const pagerEl = total > PAGE_SIZE ? pager({
+      total,
+      limit: PAGE_SIZE,
+      offset,
+      onPage: (nextOffset) => {
+        offset = nextOffset;
+        draw();
+      },
+    }) : null;
 
-  const draw = async () => {
-    let data;
-    try {
-      data = await ctx.api.upcReview('approved');
-    } catch (e) { mount(host, errorBox(e)); return; }
-    if (!ctx.isCurrent()) return;
-    currentRows = (data.proposals || []).filter((p) => p.kind !== 'remove');
-    renderTable();
+    mount(host, card(null, h('div.stack', table, pagerEl), { flush: true }));
   };
 
   const runBtn = canWrite ? h('button.btn.sm', { onclick: async () => {

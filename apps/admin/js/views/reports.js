@@ -52,7 +52,7 @@ export async function renderReports(ctx) {
 
   const SUB_TABS = {
     catalog: [['collections', 'Collections'], ['photos', 'Missing Photos']],
-    upc: [['unlinked_upc', 'Unlinked In-Stock (Last-5)'], ['no_upc', 'Linked · Missing UPC'], ['matched', 'Matched (UPC Matches)']],
+    upc: [['unlinked_upc', 'Unlinked In-Stock'], ['no_upc', 'Linked · Missing UPC'], ['matched', 'Matched (UPC Matches)']],
     sales: [['sales', 'Sales & Margin'], ['aging', 'Days Without Sales']],
   };
 
@@ -374,7 +374,6 @@ export async function renderReports(ctx) {
     let catFilter = '';
 
     const REASON_META = {
-      last5_match: ['Last 5 Match (Workstand?)', 'warn'],
       not_in_shopify: ['Not in Shopify', ''],
       invalid_upc: ['Invalid UPC', 'bad'],
       duplicate_upc: ['Duplicate UPC', 'warn'],
@@ -392,7 +391,7 @@ export async function renderReports(ctx) {
 
     const searchInput = h('input.rep-search', {
       type: 'search',
-      placeholder: 'Search title, SKU, UPC, last 5, Shopify barcode…',
+      placeholder: 'Search title, Store ID, UPC, brand…',
       oninput: (e) => { q = (e.target.value || '').trim().toLowerCase(); list.redraw(); },
     });
 
@@ -401,7 +400,6 @@ export async function renderReports(ctx) {
       onchange: (e) => { reasonFilter = e.target.value; list.redraw(); },
     }, [
       h('option', { value: '' }, 'All reasons (' + rowsAll.length + ')'),
-      h('option', { value: 'last5_match' }, 'Last-5-Digit Match (' + (s.last5MatchCount || 0) + ')'),
       h('option', { value: 'not_in_shopify' }, 'Not in Shopify (' + (s.notInShopifyCount || 0) + ')'),
       h('option', { value: 'invalid_upc' }, 'Invalid UPC (' + (s.invalidUpcCount || 0) + ')'),
       h('option', { value: 'duplicate_upc' }, 'Duplicate UPC (' + (s.duplicateUpcCount || 0) + ')'),
@@ -433,7 +431,7 @@ export async function renderReports(ctx) {
           btn.textContent = 'Scanning…';
           try {
             await ctx.api.reportsScanUnlinkedUpc();
-            toast('Shopify UPC + last-5-digit scan started — refresh in about a minute.', 'ok');
+            toast('Shopify UPC scan started — refresh in about a minute.', 'ok');
           } catch (err) {
             toast(err.message || 'Could not start scan', 'bad');
           } finally {
@@ -445,7 +443,7 @@ export async function renderReports(ctx) {
       : null;
 
     const list = renderPaginatedCard({
-      title: 'Unlinked In-Stock Lightspeed Items · UPC & Last-5-Digit Check',
+      title: 'Unlinked In-Stock Lightspeed Items · UPC Check',
       meta: (r.needsScan ? 'Not scanned against Shopify yet — click Scan Shopify UPCs · ' : '') + (r.generatedAt ? dateTime(r.generatedAt) : ''),
       defaultSort: { key: 'onHand', dir: 'desc' },
       toolbar: h('div.rep-filters', searchInput, reasonSel, brandSel, catSel, scanBtn),
@@ -454,17 +452,16 @@ export async function renderReports(ctx) {
         if (brandFilter && it.brand !== brandFilter) return false;
         if (catFilter && it.category !== catFilter) return false;
         if (!q) return true;
-        const hits = (it.last5Matches || []).map((m) => m.title + ' ' + m.barcode).join(' ');
-        return (it.sku + ' ' + it.upc + ' ' + it.last5 + ' ' + it.title + ' ' + it.brand + ' ' + it.category + ' ' + hits).toLowerCase().includes(q);
+        return (it.sku + ' ' + it.upc + ' ' + it.title + ' ' + it.brand + ' ' + it.category).toLowerCase().includes(q);
       }),
       columns: [
         {
           key: 'sku',
-          label: 'SKU / LS UPC',
+          label: 'Store ID / UPC',
           sortValue: (it) => it.sku || '',
           render: (it) => h('div',
             h('strong.mono', it.sku || '—'),
-            h('div.small.muted.mono', it.upc ? ('UPC ' + it.upc + (it.last5 ? ' (…' + it.last5 + ')' : '')) : 'No UPC')),
+            h('div.small.muted.mono', it.upc ? ('UPC ' + it.upc) : 'No UPC')),
         },
         {
           key: 'title',
@@ -485,33 +482,19 @@ export async function renderReports(ctx) {
             return h('span.badge', { class: m[1] }, m[0]);
           },
         },
-        {
-          key: 'match',
-          label: 'Shopify Last-5 Match',
-          sortable: false,
-          render: (it) => {
-            const hits = it.last5Matches || [];
-            if (!hits.length) return h('span.small.muted', '—');
-            return h('div', hits.map((m) => h('div.small',
-              h('strong', m.title || '—'),
-              h('span.muted.mono', ' · ' + (m.barcode || '—')))));
-          },
-        },
       ],
       empty: 'No unlinked in-stock items match this filter.',
       onCsv: (rows) => downloadCsv(
         'ubc-unlinked-upc-report.csv',
-        ['SKU', 'LS UPC', 'Last 5', 'Title', 'Brand', 'Category', 'On Hand', 'Reason', 'Shopify Last-5 Matches'],
+        ['Store ID', 'UPC', 'Title', 'Brand', 'Category', 'On Hand', 'Reason'],
         rows.map((it) => [
           it.sku,
           it.upc,
-          it.last5,
           it.title,
           it.brand,
           it.category,
           it.onHand,
           (REASON_META[it.reason] && REASON_META[it.reason][0]) || it.reason,
-          (it.last5Matches || []).map((m) => m.title + ' [' + m.barcode + ']').join(' | '),
         ]),
       ),
     });
@@ -519,7 +502,6 @@ export async function renderReports(ctx) {
     mount(bodyHost,
       h('div.kpis.dash-kpis',
         kpiBox('Unlinked in-stock', s.totalUnlinked || 0),
-        kpiBox('Last-5-digit match', s.last5MatchCount || 0, (s.last5MatchCount || 0) > 0 ? 'warn' : ''),
         kpiBox('Not in Shopify', s.notInShopifyCount || 0),
         kpiBox('No / Invalid UPC', (s.noUpcCount || 0) + (s.invalidUpcCount || 0), 'bad')),
       list.el);

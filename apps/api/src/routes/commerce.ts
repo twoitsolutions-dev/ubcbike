@@ -613,8 +613,15 @@ export function registerCommerceRoutes(app: FastifyInstance, ctx: AppContext) {
     const q = z.object({
       status: z.enum(['pending', 'approved', 'rejected', 'unlinked']).default('pending'),
       kind: z.enum(['add', 'repoint', 'remove']).optional(),
+      limit: z.coerce.number().int().min(1).max(500).optional(),
+      offset: z.coerce.number().int().min(0).optional(),
+      q: z.string().max(120).optional(),
     }).parse(req.query);
-    return listUpcProposals(ctx, req.session!.companyId, q.status, q.kind);
+    return listUpcProposals(ctx, req.session!.companyId, q.status, q.kind, {
+      limit: q.limit,
+      offset: q.offset,
+      q: q.q,
+    });
   });
 
   app.post('/api/upc-review/decide', { preHandler: requireAuth(ctx, 'catalog.write') }, async (req) => {

@@ -987,7 +987,7 @@ export async function syncSupplierApiJob(
     return { supplierCode: code, stream, updated };
   }
 
-  const maxPages = Math.max(1, input.maxPages ?? 100);
+  const maxPages = Math.max(1, input.maxPages ?? (stream === 'full_catalog' ? 2000 : 100));
   const allRecords: SupplierCatalogRecord[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < maxPages; page++) {

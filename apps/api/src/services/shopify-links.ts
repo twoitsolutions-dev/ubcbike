@@ -235,27 +235,8 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
   const shopKeyCounts = new Map<string, number>();
 
   const existingLinkedVids = new Set(existing.rows.map((l) => l.variant_id));
-  const neededLast5 = new Set<string>();
-  for (const v of hub.rows) {
-    if (v.on_hand <= 0 || existingLinkedVids.has(v.id)) continue;
-    const digits = (v.upc ?? '').replace(/\D/g, '');
-    if (digits.length >= 5) neededLast5.add(digits.slice(-5));
-  }
-  type Last5Hit = { title: string; barcode: string; shopifyVariantId: string; shopifyProductId: string };
-  const shopByLast5 = new Map<string, Last5Hit[]>();
 
   const total = await ctx.connectors.shopify.bulkReadVariants((row) => {
-    const sDigits = (row.barcode ?? '').replace(/\D/g, '');
-    if (sDigits.length >= 5) {
-      const sLast5 = sDigits.slice(-5);
-      if (neededLast5.has(sLast5)) {
-        const list = shopByLast5.get(sLast5) ?? [];
-        if (list.length < 3 && !list.some((x) => x.shopifyVariantId === row.variantId)) {
-          list.push({ title: row.title, barcode: row.barcode ?? '', shopifyVariantId: row.variantId, shopifyProductId: row.productId });
-          shopByLast5.set(sLast5, list);
-        }
-      }
-    }
     const g = normalizeGtin(row.barcode);
     let vid = g ? hubByGtin.get(g) : undefined;
     let matchBy: 'upc' | 'mpn' | 'sku' | undefined = vid ? 'upc' : undefined;
@@ -394,31 +375,27 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
     );
   }
 
-  // Build & cache Unlinked In-Stock UPC + Last-5-Digit diagnostic report from this Shopify scan.
+  // Build & cache Unlinked In-Stock UPC diagnostic report from this Shopify scan.
   const newlyLinkedVids = new Set(
     proposals.filter((p) => (p.kind === 'add' || p.kind === 'repoint') && p.vid).map((p) => p.vid!),
   );
-  type UnlinkedReason = 'last5_match' | 'not_in_shopify' | 'invalid_upc' | 'duplicate_upc' | 'no_upc';
+  type UnlinkedReason = 'not_in_shopify' | 'invalid_upc' | 'duplicate_upc' | 'no_upc';
   const reasonPriority: Record<UnlinkedReason, number> = {
-    last5_match: 0,
-    not_in_shopify: 1,
-    invalid_upc: 2,
-    duplicate_upc: 3,
-    no_upc: 4,
+    not_in_shopify: 0,
+    invalid_upc: 1,
+    duplicate_upc: 2,
+    no_upc: 3,
   };
   const unlinkedRows: {
     variantId: string;
     sku: string;
     upc: string;
-    last5: string;
     title: string;
     brand: string;
     category: string;
     onHand: number;
     reason: UnlinkedReason;
-    last5Matches: Last5Hit[];
   }[] = [];
-  let last5MatchCount = 0;
   let notInShopifyCount = 0;
   let invalidUpcCount = 0;
   let duplicateUpcCount = 0;
@@ -430,15 +407,10 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
     if (existingLinkedVids.has(v.id) || newlyLinkedVids.has(v.id)) continue;
     const rawUpc = (v.upc ?? '').trim();
     const digits = rawUpc.replace(/\D/g, '');
-    const last5 = digits.length >= 5 ? digits.slice(-5) : '';
     const g = normalizeGtin(v.upc);
-    const hits = last5 ? (shopByLast5.get(last5) ?? []) : [];
 
     let reason: UnlinkedReason;
-    if (hits.length > 0) {
-      reason = 'last5_match';
-      last5MatchCount++;
-    } else if (!digits) {
+    if (!digits) {
       reason = 'no_upc';
       noUpcCount++;
     } else if (!g) {
@@ -456,13 +428,11 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
       variantId: v.id,
       sku: v.sku,
       upc: rawUpc,
-      last5,
       title: v.title,
       brand: v.brand,
       category: v.category,
       onHand: v.on_hand,
       reason,
-      last5Matches: hits,
     });
   }
   unlinkedRows.sort((a, b) => (reasonPriority[a.reason] - reasonPriority[b.reason]) || (b.onHand - a.onHand));
@@ -471,7 +441,6 @@ export async function linkStoreByUpcJob(ctx: AppContext, companyId: string) {
     needsScan: false,
     summary: {
       totalUnlinked: unlinkedRows.length,
-      last5MatchCount,
       notInShopifyCount,
       invalidUpcCount,
       duplicateUpcCount,
@@ -502,7 +471,19 @@ function shopOf(ctx: AppContext) {
 }
 
 /** Proposals (with the Lightspeed item side) for the review screen. */
-export async function listUpcProposals(ctx: AppContext, companyId: string, status: string, kind?: string) {
+export async function listUpcProposals(
+  ctx: AppContext,
+  companyId: string,
+  status: string,
+  kind?: string,
+  opts?: { limit?: number; offset?: number; q?: string },
+) {
+  const limit = Math.min(500, Math.max(1, opts?.limit ?? 100));
+  const offset = Math.max(0, opts?.offset ?? 0);
+  const qRaw = (opts?.q ?? '').trim();
+  const qLike = qRaw ? `%${qRaw}%` : null;
+  const shop = shopOf(ctx);
+
   const r = await ctx.pool.query(
     `SELECT p.id, p.kind, p.status, p.created_at, p.decided_at, p.note, u.name AS decided_by,
             p.shopify_variant_id, p.shopify_title, p.shopify_barcode, p.shopify_price_cents, p.shopify_compare_at_cents,
@@ -515,16 +496,53 @@ export async function listUpcProposals(ctx: AppContext, companyId: string, statu
      LEFT JOIN variants v ON v.id = p.variant_id
      LEFT JOIN variants ov ON ov.id = p.old_variant_id
      LEFT JOIN users u ON u.id = p.decided_by
-     WHERE p.company_id = $1 AND p.shop_domain = $2 AND p.status = $3 AND ($4::text IS NULL OR p.kind = $4)
-     ORDER BY CASE p.kind WHEN 'repoint' THEN 0 WHEN 'remove' THEN 1 ELSE 2 END, ls_qty DESC NULLS LAST, p.id
-     LIMIT 1000`,
-    [companyId, shopOf(ctx), status, kind ?? null],
+     WHERE p.company_id = $1 AND p.shop_domain = $2 AND p.status = $3
+       AND ($4::text IS NULL OR p.kind = $4)
+       AND p.kind <> 'remove'
+       AND ($5::text IS NULL OR (
+         COALESCE(v.upc, '') ILIKE $5 OR
+         COALESCE(p.shopify_barcode, '') ILIKE $5 OR
+         COALESCE(v.sku, '') ILIKE $5 OR
+         COALESCE(v.mpn, '') ILIKE $5 OR
+         COALESCE(v.title, '') ILIKE $5 OR
+         COALESCE(p.shopify_title, '') ILIKE $5 OR
+         EXISTS (SELECT 1 FROM supplier_offers so WHERE so.variant_id = v.id AND so.supplier_sku ILIKE $5)
+       ))
+     ORDER BY ls_qty DESC NULLS LAST, p.id
+     LIMIT $6 OFFSET $7`,
+    [companyId, shop, status, kind ?? null, qLike, limit, offset],
+  );
+  const totalRes = await ctx.pool.query<{ n: number }>(
+    `SELECT count(*)::int n
+     FROM upc_link_proposals p
+     LEFT JOIN variants v ON v.id = p.variant_id
+     WHERE p.company_id = $1 AND p.shop_domain = $2 AND p.status = $3
+       AND ($4::text IS NULL OR p.kind = $4)
+       AND p.kind <> 'remove'
+       AND ($5::text IS NULL OR (
+         COALESCE(v.upc, '') ILIKE $5 OR
+         COALESCE(p.shopify_barcode, '') ILIKE $5 OR
+         COALESCE(v.sku, '') ILIKE $5 OR
+         COALESCE(v.mpn, '') ILIKE $5 OR
+         COALESCE(v.title, '') ILIKE $5 OR
+         COALESCE(p.shopify_title, '') ILIKE $5 OR
+         EXISTS (SELECT 1 FROM supplier_offers so WHERE so.variant_id = v.id AND so.supplier_sku ILIKE $5)
+       ))`,
+    [companyId, shop, status, kind ?? null, qLike],
   );
   const counts = await ctx.pool.query<{ status: string; kind: string; n: number }>(
     `SELECT status, kind, count(*)::int n FROM upc_link_proposals WHERE company_id = $1 AND shop_domain = $2 GROUP BY 1, 2`,
-    [companyId, shopOf(ctx)],
+    [companyId, shop],
   );
-  return { proposals: r.rows, counts: counts.rows, shop: shopOf(ctx), mode: ctx.config.env.SHOPIFY_SYNC_MODE };
+  return {
+    proposals: r.rows,
+    total: totalRes.rows[0]?.n ?? r.rows.length,
+    limit,
+    offset,
+    counts: counts.rows,
+    shop,
+    mode: ctx.config.env.SHOPIFY_SYNC_MODE,
+  };
 }
 
 /**

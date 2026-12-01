@@ -11157,3 +11157,5 @@ a.ubc-ws-pill {
 .ubc-pdp-trust-kicker { font-size: 0.95rem; font-weight: 700; letter-spacing: 0.07em; color: #8c6d32; }
 .ubc-pdp-trust-copy strong { font-size: 1.3rem; font-weight: 700; color: #14202d; line-height: 1.25; }
 .ubc-pdp-trust-copy span:last-child { font-size: 1.12rem; color: #64748b; line-height: 1.35; }
+
+.workstand-feature-content, .workstand-product-specs { margin-bottom: 0 !important; }

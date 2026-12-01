@@ -50,6 +50,14 @@
           "type": "quantity_selector",
           "settings": {}
         },
+        "ubc_fulfillment": {
+          "type": "ubc_fulfillment",
+          "settings": {}
+        },
+        "ubc_specialist": {
+          "type": "ubc_specialist",
+          "settings": {}
+        },
         "share": {
           "type": "share",
           "settings": {
@@ -66,6 +74,8 @@
         "inventory_KWkByr",
         "quantity_selector",
         "buy_buttons",
+        "ubc_fulfillment",
+        "ubc_specialist",
         "share"
       ],
       "settings": {

@@ -10987,3 +10987,161 @@ a.ubc-ws-pill {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ===== UBC PDP Fulfillment & Specialist Cards ===== */
+.ubc-pdp-fulfillment {
+  background: #14202d;
+  color: #f8fafc;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 14px 0;
+  border: 1px solid rgba(200, 169, 110, 0.25);
+}
+.ubc-pdp-fulfillment__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+.ubc-pdp-fulfillment__eyebrow { color: #c8a96e; }
+.ubc-pdp-fulfillment__live { display: inline-flex; align-items: center; gap: 6px; color: #cbd5e1; }
+.ubc-dot { width: 7px; height: 7px; border-radius: 999px; background: #22c55e; display: inline-block; }
+.ubc-dot--gold { background: #c8a96e; }
+.ubc-pdp-fulfillment__title {
+  color: #ffffff;
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 6px 0 12px;
+}
+.ubc-pdp-fulfillment__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 540px) {
+  .ubc-pdp-fulfillment__grid { grid-template-columns: 1fr; }
+}
+.ubc-pdp-fulfillment__box {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 11px 12px;
+}
+.ubc-pdp-fulfillment__box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 1rem;
+  color: #cbd5e1;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.ubc-pill {
+  font-size: 0.95rem;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.ubc-pill--ok { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+.ubc-pill--warn { background: rgba(200, 169, 110, 0.22); color: #fde68a; }
+.ubc-pill--muted { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+.ubc-pdp-fulfillment__store {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin-top: 6px;
+}
+.ubc-pdp-fulfillment__meta {
+  font-size: 1.15rem;
+  color: #cbd5e1;
+  margin-top: 4px;
+}
+.ubc-pdp-fulfillment__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 1.1rem;
+  color: #cbd5e1;
+}
+.ubc-pdp-fulfillment__foot span { display: inline-flex; align-items: center; gap: 6px; }
+
+.ubc-pdp-specialist-wrap { margin: 14px 0; }
+.ubc-pdp-specialist {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+}
+.ubc-pdp-specialist__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 1.45rem;
+  color: #14202d;
+}
+.ubc-pdp-specialist__online {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 1.1rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+.ubc-pdp-specialist__sub { margin: 4px 0 12px; font-size: 1.2rem; color: #64748b; }
+.ubc-pdp-specialist__rows { display: flex; flex-direction: column; gap: 8px; }
+.ubc-pdp-specialist__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.ubc-pdp-specialist__row strong { display: block; font-size: 1.25rem; color: #14202d; }
+.ubc-pdp-specialist__row span { font-size: 1.1rem; color: #64748b; }
+.ubc-pdp-specialist__btn {
+  display: inline-block;
+  padding: 7px 12px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #14202d;
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ubc-pdp-specialist__btn:hover { background: #14202d; color: #ffffff; border-color: #14202d; }
+.ubc-pdp-specialist__hours { margin: 10px 0 0; font-size: 1.1rem; color: #64748b; }
+
+.ubc-pdp-trust {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 12px;
+  text-align: center;
+}
+@media (max-width: 540px) {
+  .ubc-pdp-trust { grid-template-columns: 1fr; }
+}
+.ubc-pdp-trust__label { font-size: 0.95rem; font-weight: 700; letter-spacing: 0.06em; color: #8c6d32; }
+.ubc-pdp-trust__item strong { display: block; font-size: 1.25rem; color: #14202d; margin: 2px 0; }
+.ubc-pdp-trust__item span { font-size: 1.08rem; color: #64748b; line-height: 1.35; display: block; }

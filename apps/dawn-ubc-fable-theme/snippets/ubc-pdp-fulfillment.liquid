@@ -1,0 +1,116 @@
+{%- comment -%}
+  UBC Pickup & Delivery live availability card for Product Details Page.
+  Reads variant.metafields.ubc.availability, lead_time_days, click_and_collect_only,
+  and store stock tags (ubc-tampa-stock / ubc-alafia-stock) without exposing raw counts.
+{%- endcomment -%}
+{%- liquid
+  assign v = variant | default: product.selected_or_first_available_variant
+  assign status = v.metafields.ubc.availability.value
+  if status == blank
+    if v.available and v.inventory_quantity > 0
+      assign status = 'in_stock'
+    elsif v.available
+      assign status = 'special_order'
+    else
+      assign status = 'unavailable'
+    endif
+  endif
+  assign lead = v.metafields.ubc.lead_time_days.value
+  assign pickup_only = v.metafields.ubc.click_and_collect_only.value
+
+  assign tampa_qty = product.metafields.ubc.tampa_qty.value | default: v.metafields.ubc.tampa_qty.value | plus: 0
+  assign alafia_qty = product.metafields.ubc.alafia_qty.value | default: v.metafields.ubc.alafia_qty.value | plus: 0
+  assign has_tampa = false
+  assign has_alafia = false
+  if tampa_qty > 0 or product.tags contains 'ubc-tampa-stock'
+    assign has_tampa = true
+  endif
+  if alafia_qty > 0 or product.tags contains 'ubc-alafia-stock'
+    assign has_alafia = true
+  endif
+-%}
+<div class="ubc-pdp-fulfillment" {{ block.shopify_attributes }}>
+  <div class="ubc-pdp-fulfillment__top">
+    <span class="ubc-pdp-fulfillment__eyebrow">PICKUP &amp; DELIVERY</span>
+    <span class="ubc-pdp-fulfillment__live"><span class="ubc-dot"></span> LIVE AVAILABILITY</span>
+  </div>
+  <h3 class="ubc-pdp-fulfillment__title">Choose shipping or store pickup at checkout</h3>
+  <div class="ubc-pdp-fulfillment__grid">
+    <div class="ubc-pdp-fulfillment__box">
+      <div class="ubc-pdp-fulfillment__box-head">
+        <span>STORE PICKUP</span>
+        {%- if has_tampa or has_alafia or status == 'in_stock' -%}
+          <span class="ubc-pill ubc-pill--ok">AVAILABLE</span>
+        {%- elsif status == 'special_order' -%}
+          <span class="ubc-pill ubc-pill--warn">SPECIAL ORDER</span>
+        {%- else -%}
+          <span class="ubc-pill ubc-pill--muted">CHECK STORE</span>
+        {%- endif -%}
+      </div>
+      <div class="ubc-pdp-fulfillment__store">
+        {%- if has_tampa and has_alafia -%}
+          UBC Tampa &amp; Alafia Park
+        {%- elsif has_alafia -%}
+          UBC Alafia River Park
+        {%- else -%}
+          University Bicycle Center
+        {%- endif -%}
+      </div>
+      <div class="ubc-pdp-fulfillment__meta">
+        {%- if has_tampa or has_alafia or status == 'in_stock' -%}
+          <strong>Ready today</strong> &middot; Tampa / Alafia
+        {%- elsif status == 'special_order' -%}
+          {%- if lead != blank -%}
+            Ready in {{ lead }} days &middot; Store pickup
+          {%- else -%}
+            Order for store pickup
+          {%- endif -%}
+        {%- else -%}
+          Call (813) 971-2277 to confirm
+        {%- endif -%}
+      </div>
+    </div>
+
+    <div class="ubc-pdp-fulfillment__box">
+      <div class="ubc-pdp-fulfillment__box-head">
+        <span>SHIP TO YOUR DOOR</span>
+        {%- if pickup_only -%}
+          <span class="ubc-pill ubc-pill--warn">IN-STORE ONLY</span>
+        {%- elsif status == 'in_stock' -%}
+          <span class="ubc-pill ubc-pill--ok">AVAILABLE</span>
+        {%- elsif status == 'special_order' -%}
+          <span class="ubc-pill ubc-pill--ok">WAREHOUSE</span>
+        {%- else -%}
+          <span class="ubc-pill ubc-pill--muted">UNAVAILABLE</span>
+        {%- endif -%}
+      </div>
+      <div class="ubc-pdp-fulfillment__store">
+        {%- if pickup_only -%}
+          Tampa Showroom Pickup
+        {%- else -%}
+          Direct Delivery
+        {%- endif -%}
+      </div>
+      <div class="ubc-pdp-fulfillment__meta">
+        {%- if pickup_only -%}
+          Includes certified UBC assembly
+        {%- elsif status == 'in_stock' -%}
+          <strong>Ships promptly</strong> &middot; From UBC Tampa
+        {%- elsif status == 'special_order' -%}
+          {%- if lead != blank -%}
+            Ships in {{ lead }} business days
+          {%- else -%}
+            Ships from supplier warehouse
+          {%- endif -%}
+        {%- else -%}
+          Currently out of stock
+        {%- endif -%}
+      </div>
+    </div>
+  </div>
+  <div class="ubc-pdp-fulfillment__foot">
+    <span><span class="ubc-dot ubc-dot--gold"></span> Secure checkout</span>
+    <span><span class="ubc-dot ubc-dot--gold"></span> Expert bike assembly</span>
+    <span><span class="ubc-dot ubc-dot--gold"></span> Since 1972</span>
+  </div>
+</div>

@@ -497,6 +497,14 @@
                     section_id: section.id,
                     show_pickup_availability: true
                   -%}
+                {%- when 'ubc_fulfillment' -%}
+                  {%- render 'ubc-pdp-fulfillment',
+                    block: block,
+                    product: product,
+                    variant: product.selected_or_first_available_variant
+                  -%}
+                {%- when 'ubc_specialist' -%}
+                  {%- render 'ubc-pdp-specialist', block: block -%}
                 {%- when 'rating' -%}
                   {%- if product.metafields.reviews.rating.value != blank -%}
                     <div class="rating-wrapper">
@@ -1003,6 +1011,16 @@
           "info": "t:sections.main-product.blocks.buy_buttons.settings.show_gift_card_recipient.info"
         }
       ]
+    },
+    {
+      "type": "ubc_fulfillment",
+      "name": "UBC Pickup & Delivery",
+      "limit": 1
+    },
+    {
+      "type": "ubc_specialist",
+      "name": "UBC Bike Specialist & Trust",
+      "limit": 1
     },
     {
       "type": "description",

@@ -1,60 +1,43 @@
 {%- comment -%}
-  UBC "Talk to a Bike Specialist" + 3 Trust Badges card for Product Details Page.
+  UBC 3 Trust Badges card (Expert Assembly, Authorized Dealer, Since 1972) with crisp inline SVG icons.
 {%- endcomment -%}
-<div class="ubc-pdp-specialist-wrap" {{ block.shopify_attributes }}>
-  <div class="ubc-pdp-specialist">
-    <div class="ubc-pdp-specialist__head">
-      <div>
-        <div class="ubc-pdp-specialist__title-row">
-          <strong>Talk to a Bike Specialist</strong>
-          <span class="ubc-pdp-specialist__online"><span class="ubc-dot"></span> Support Online</span>
-        </div>
-        <p class="ubc-pdp-specialist__sub">Questions on frame sizing, specs, or stock?</p>
-      </div>
+<div class="ubc-pdp-trust-card" {{ block.shopify_attributes }}>
+  <div class="ubc-pdp-trust-row">
+    <div class="ubc-pdp-trust-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+      </svg>
     </div>
-
-    <div class="ubc-pdp-specialist__rows">
-      <div class="ubc-pdp-specialist__row">
-        <div>
-          <strong>Call Us</strong>
-          <span>Speak with our team directly</span>
-        </div>
-        <a class="ubc-pdp-specialist__btn" href="tel:+18139712277">(813) 971-2277</a>
-      </div>
-      <div class="ubc-pdp-specialist__row">
-        <div>
-          <strong>Email Us</strong>
-          <span>Build specs &amp; order questions</span>
-        </div>
-        <a class="ubc-pdp-specialist__btn" href="/pages/contact">Send an Email</a>
-      </div>
-      <div class="ubc-pdp-specialist__row">
-        <div>
-          <strong>Visit UBC</strong>
-          <span>Tampa Showroom &amp; Alafia Park</span>
-        </div>
-        <a class="ubc-pdp-specialist__btn" href="/pages/locations">Locations &amp; Hours</a>
-      </div>
-    </div>
-
-    <p class="ubc-pdp-specialist__hours">
-      Tue&ndash;Sat: 10:00 AM &ndash; 6:00 PM &middot; Sun: 11:00 AM &ndash; 4:00 PM &middot; Real riders &amp; wrenches: no bots
-    </p>
-  </div>
-
-  <div class="ubc-pdp-trust">
-    <div class="ubc-pdp-trust__item">
-      <div class="ubc-pdp-trust__label">PRO BUILT</div>
+    <div class="ubc-pdp-trust-copy">
+      <span class="ubc-pdp-trust-kicker">PRO BUILT</span>
       <strong>Expert Assembly</strong>
       <span>Assembled &amp; safety-checked by UBC mechanics</span>
     </div>
-    <div class="ubc-pdp-trust__item">
-      <div class="ubc-pdp-trust__label">100% AUTHENTIC</div>
+  </div>
+
+  <div class="ubc-pdp-trust-row">
+    <div class="ubc-pdp-trust-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <path d="m9 12 2 2 4-4"/>
+      </svg>
+    </div>
+    <div class="ubc-pdp-trust-copy">
+      <span class="ubc-pdp-trust-kicker">100% AUTHENTIC</span>
       <strong>Authorized Dealer</strong>
       <span>Backed by full factory frame &amp; parts warranties</span>
     </div>
-    <div class="ubc-pdp-trust__item">
-      <div class="ubc-pdp-trust__label">SINCE 1972</div>
+  </div>
+
+  <div class="ubc-pdp-trust-row">
+    <div class="ubc-pdp-trust-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8" r="6"/>
+        <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>
+      </svg>
+    </div>
+    <div class="ubc-pdp-trust-copy">
+      <span class="ubc-pdp-trust-kicker">SINCE 1972</span>
       <strong>50+ Years of Trust</strong>
       <span>Serving Tampa Bay cyclists for over five decades</span>
     </div>

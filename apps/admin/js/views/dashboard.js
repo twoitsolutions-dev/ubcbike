@@ -178,7 +178,6 @@ export async function renderDashboard(ctx) {
   if (exc) attention.push(['Orders in Exception', exc, '#/orders?status=exception', 'bad']);
   if (c.openErrors) attention.push(['Sync errors', c.openErrors, '#/activity?tab=errors', 'bad']);
   if (c.deadJobs) attention.push(['Failed jobs', c.deadJobs, '#/activity?tab=jobs', 'bad']);
-  if (c.pendingMatchReviews) attention.push(['Vendor reviews', c.pendingMatchReviews, '#/suppliers', 'warn']);
 
   const active = camps.campaigns.filter((x) => ['active', 'scheduled', 'applying', 'restoring'].indexOf(x.status) >= 0);
   const recentOrders = orders.orders.slice(0, 4);
@@ -216,10 +215,10 @@ export async function renderDashboard(ctx) {
     kpi('Active Promos', c.activeCampaigns, '#/promotions', c.activeCampaigns ? 'Live / scheduled' : 'None active'));
 
   const quickNav = h('div.dash-shortcuts',
-    h('a.dash-shortcut', { href: '#/products' }, h('strong', 'Item Search'), h('span.small.muted', 'Catalog & stock')),
-    h('a.dash-shortcut', { href: '#/orders' }, h('strong', 'Special Orders'), h('span.small.muted', fmtNum(c.orders) + ' total')),
-    h('a.dash-shortcut', { href: '#/purchasing' }, h('strong', 'Purchase Orders'), h('span.small.muted', 'Vendor B2B')),
-    h('a.dash-shortcut', { href: '#/reports' }, h('strong', 'Reports'), h('span.small.muted', 'Collections & gaps')));
+    h('a.dash-shortcut', { href: '#/products' }, h('strong', 'Products'), h('span.small.muted', 'Search, stock & origin')),
+    h('a.dash-shortcut', { href: '#/suppliers' }, h('strong', 'Vendors'), h('span.small.muted', 'QBP, JBI, HLC, SPE')),
+    h('a.dash-shortcut', { href: '#/reports?report=matched' }, h('strong', 'UPC Matches'), h('span.small.muted', 'Store ID & Vendor ID')),
+    h('a.dash-shortcut', { href: '#/reports?report=unlinked_upc' }, h('strong', 'Not in Shopify'), h('span.small.muted', 'In-stock gaps')));
 
   const promosCard = card('Active Promotions', active.length
     ? dataTable({

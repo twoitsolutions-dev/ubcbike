@@ -22,21 +22,14 @@ function kpiBox(label, value, cls) {
 
 export async function renderReports(ctx) {
   const cache = { shopify: null, noUpc: null, unlinkedUpc: null, margin: null, sales: {}, aging: {} };
-  const rawTab = ctx.query.report || ctx.query.tab || 'catalog';
-  const TAB_MAP = {
-    catalog: ['catalog', 'collections'],
-    collections: ['catalog', 'collections'],
-    photos: ['catalog', 'photos'],
-    upc: ['upc', 'unlinked_upc'],
-    unlinked_upc: ['upc', 'unlinked_upc'],
-    no_upc: ['upc', 'no_upc'],
-    matched: ['upc', 'matched'],
-    margin: ['margin', 'margin'],
-    sales: ['sales', 'sales'],
-    aging: ['sales', 'aging'],
+  const rawTab = ctx.query.report || ctx.query.tab || 'matched';
+  const TAB_ALIAS = {
+    catalog: 'collections',
+    upc: 'unlinked_upc',
   };
-  let activeGroup = (TAB_MAP[rawTab] && TAB_MAP[rawTab][0]) || 'catalog';
-  let activeSub = (TAB_MAP[rawTab] && TAB_MAP[rawTab][1]) || 'collections';
+  let activeSub = TAB_ALIAS[rawTab] || rawTab;
+  const VALID_TABS = ['matched', 'unlinked_upc', 'no_upc', 'photos', 'collections', 'margin', 'sales', 'aging'];
+  if (VALID_TABS.indexOf(activeSub) === -1) activeSub = 'matched';
   let salesDays = ctx.query.days || '30';
   let agingDays = ctx.query.minDays !== undefined && ctx.query.minDays !== '' ? String(ctx.query.minDays) : '0';
   const tabsHost = h('div.rep-tabs');
@@ -44,46 +37,28 @@ export async function renderReports(ctx) {
   const bodyHost = h('div.stack.rep-body', loading('Loading report…'));
 
   const TABS = [
-    ['catalog', 'Catalog & Photos', 'collections'],
-    ['upc', 'UPC & Shopify Sync', 'unlinked_upc'],
-    ['margin', 'Margins & MAP', 'margin'],
-    ['sales', 'Sales & Aging', 'sales'],
+    ['matched', 'UPC Matches'],
+    ['unlinked_upc', 'Not in Shopify'],
+    ['no_upc', 'Missing UPC'],
+    ['photos', 'Missing Photos'],
+    ['collections', 'Collections'],
+    ['margin', 'Margins & MAP'],
+    ['sales', 'Sales & Margin'],
+    ['aging', 'Days Without Sales'],
   ];
 
-  const SUB_TABS = {
-    catalog: [['collections', 'Collections'], ['photos', 'Missing Photos']],
-    upc: [['unlinked_upc', 'Unlinked In-Stock'], ['no_upc', 'Linked · Missing UPC'], ['matched', 'Matched (UPC Matches)']],
-    sales: [['sales', 'Sales & Margin'], ['aging', 'Days Without Sales']],
-  };
-
   const drawTabs = () => {
-    mount(tabsHost, TABS.map(([id, label, defSub]) =>
+    mount(tabsHost, TABS.map(([id, label]) =>
       h('button.rep-tab', {
         type: 'button',
-        class: activeGroup === id ? 'on' : '',
+        class: activeSub === id ? 'on' : '',
         onclick: () => {
-          activeGroup = id;
-          activeSub = defSub;
+          activeSub = id;
           drawTabs();
           loadActive(false);
         },
       }, label)));
-    const subs = SUB_TABS[activeGroup];
-    if (subs) {
-      mount(subTabsHost, h('div.row-between',
-        h('div.rep-subtabs', subs.map(([sid, slabel]) =>
-          h('button.rep-subtab', {
-            type: 'button',
-            class: activeSub === sid ? 'on' : '',
-            onclick: () => {
-              activeSub = sid;
-              drawTabs();
-              loadActive(false);
-            },
-          }, slabel)))));
-    } else {
-      mount(subTabsHost);
-    }
+    mount(subTabsHost);
   };
 
   async function ensureShopify(refresh) {

@@ -6,6 +6,10 @@ export function settingsWorkspaceTabs(activeKey) {
     ['rules', 'Settings', '#/settings'],
     ['connections', 'Connections', '#/integrations'],
     ['activity', 'Activity & Logs', '#/activity'],
+    ['led', 'LED Sign', '#/led-sign'],
+    ['phone', 'Phone', '#/phone-voice'],
+    ['reviews', 'Reviews', '#/reviews'],
+    ['help', 'Help', '#/help'],
   ], activeKey);
 }
 

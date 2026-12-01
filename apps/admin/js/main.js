@@ -9,30 +9,21 @@ const state = { api: null, me: null, system: null, navOpen: false };
 
 const NAV = [
   {
-    group: 'Overview',
+    group: 'Daily Work',
     items: [
       ['#/dashboard', 'Dashboard', 'dashboard'],
-      ['#/reports', 'Reports', 'clipboard'],
-    ],
-  },
-  {
-    group: 'Inventory',
-    items: [
-      ['#/products', 'Item Search', 'box'],
+      ['#/products', 'Products', 'box'],
       ['#/orders', 'Special Orders', 'cart', 'awaitingApproval'],
-      ['#/purchasing', 'Purchase Orders', 'clipboard'],
-      ['#/suppliers', 'Vendor Catalogs', 'truck'],
+      ['#/suppliers', 'Vendors', 'truck'],
     ],
   },
   {
-    group: 'Pricing & System',
+    group: 'Store & Admin',
     items: [
-      ['#/promotions', 'Promotions / Price Rules', 'tag'],
-      ['#/led-sign', 'LED Sign', 'sign'],
-      ['#/phone-voice', 'Phone Greetings', 'phone'],
-      ['#/reviews', 'Reviews', 'star'],
-      ['#/settings', 'Settings & Sync', 'settings', 'openErrors'],
-      ['#/help', 'Help & Guides', 'clipboard'],
+      ['#/reports', 'Reports', 'clipboard'],
+      ['#/promotions', 'Promotions', 'tag'],
+      ['#/purchasing', 'Purchase Orders', 'clipboard'],
+      ['#/settings', 'Settings & Tools', 'settings', 'openErrors'],
     ],
   },
 ];
@@ -41,16 +32,19 @@ function navParentFor(hash) {
   const path = (hash || '#/dashboard').split('?')[0];
   if (path.indexOf('#/inventory') === 0 || path.indexOf('#/pricing') === 0 || path.indexOf('#/lightspeed-sheet') === 0 || path.indexOf('#/products') === 0) return '#/products';
   if (path.indexOf('#/pipeline') === 0 || path.indexOf('#/suppliers') === 0) return '#/suppliers';
-  if (path.indexOf('#/integrations') === 0 || path.indexOf('#/activity') === 0 || path.indexOf('#/settings') === 0) return '#/settings';
+  if (
+    path.indexOf('#/integrations') === 0 ||
+    path.indexOf('#/activity') === 0 ||
+    path.indexOf('#/settings') === 0 ||
+    path.indexOf('#/led-sign') === 0 ||
+    path.indexOf('#/phone-voice') === 0 ||
+    path.indexOf('#/reviews') === 0 ||
+    path.indexOf('#/help') === 0
+  ) return '#/settings';
   if (path.indexOf('#/promotions') === 0) return '#/promotions';
-  if (path.indexOf('#/led-sign') === 0) return '#/led-sign';
-  if (path.indexOf('#/phone-voice') === 0) return '#/phone-voice';
-  if (path.indexOf('#/reviews') === 0) return '#/reviews';
   if (path.indexOf('#/orders') === 0) return '#/orders';
   if (path.indexOf('#/purchasing') === 0) return '#/purchasing';
-  if (path.indexOf('#/upc-matches') === 0) return '#/upc-matches';
-  if (path.indexOf('#/help') === 0) return '#/help';
-  if (path.indexOf('#/reports') === 0) return '#/reports';
+  if (path.indexOf('#/upc-matches') === 0 || path.indexOf('#/reports') === 0) return '#/reports';
   return '#/dashboard';
 }
 

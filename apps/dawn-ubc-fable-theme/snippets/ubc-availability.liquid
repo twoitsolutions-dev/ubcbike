@@ -55,16 +55,12 @@
         Warehouse
       </span>
     {%- else -%}
-      <span class="availability availability--{{ status }}" data-availability style="{% if status == 'in_stock' %}display:inline-flex;align-items:center;gap:0.3rem;padding:0.25rem 0.65rem;border-radius:999px;font-size:1.1rem;font-weight:600;background:#14202D;color:#FFFFFF;{% elsif status == 'special_order' %}display:inline-flex;align-items:center;gap:0.3rem;padding:0.25rem 0.65rem;border-radius:999px;font-size:1.1rem;font-weight:600;background:#F3E8D2;color:#5C3D0E;{% endif %}">
+      <span class="availability availability--{{ status }}" data-availability style="{% if status == 'in_stock' %}display:inline-flex;align-items:center;gap:0.3rem;padding:0.25rem 0.65rem;border-radius:999px;font-size:1.1rem;font-weight:600;background:#14202D;color:#FFFFFF;{% elsif status == 'special_order' %}display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.7rem;border-radius:999px;font-size:1.1rem;font-weight:600;background:#F1F5F9;color:#14202D;border:1px solid #CBD5E1;{% endif %}">
         {%- case status -%}
           {%- when 'in_stock' -%}
             In Stock at UBC
           {%- when 'special_order' -%}
-            {%- if lead != blank -%}
-              Special Order &middot; {{ lead }} days
-            {%- else -%}
-              Special Order
-            {%- endif -%}
+            Special Order
           {%- else -%}
             {{ 'ubc.products.availability.unavailable' | t }}
         {%- endcase -%}
@@ -81,11 +77,11 @@
       <strong>In-Store Pickup Only (Tampa Showroom):</strong> Complete bicycles include certified UBC mechanic assembly &amp; safety inspection and must be picked up in store.
     </p>
   {%- elsif detailed and status == 'special_order' -%}
-    <div class="ubc-special-note" style="margin-top:0.65rem;padding:0.75rem 0.9rem;border-radius:10px;background:#FBF7EE;border:1px solid #E5D4B3;color:#4B3510;font-size:1.3rem;line-height:1.45;">
-      <strong>Special Order{% if lead != blank %} ({{ lead }} business days){% endif %}:</strong>
+    <div class="ubc-special-note" style="margin-top:0.65rem;padding:0.75rem 0.9rem;border-radius:10px;background:#F8FAFC;border:1px solid #E2E8F0;color:#14202D;font-size:1.3rem;line-height:1.45;">
+      <strong>Special Order:</strong>
       Ordered specifically for you.
-      <strong>Store Pickup:</strong> We notify you as soon as it arrives and is inspected at UBC Tampa / Alafia.
-      {% unless pickup_only %}<strong>Online Order:</strong> Available for direct delivery to your address at checkout.{% endunless %}
+      <strong>Store Pickup:</strong> We notify you as soon as it arrives at UBC Tampa / Alafia.
+      {% unless pickup_only %}<strong>Online Order:</strong> Available for delivery to your address at checkout.{% endunless %}
     </div>
   {%- endif -%}
 </div>

@@ -60,11 +60,7 @@
         {%- if has_tampa or has_alafia or status == 'in_stock' -%}
           <strong>Ready today</strong> &middot; Tampa / Alafia
         {%- elsif status == 'special_order' -%}
-          {%- if lead != blank -%}
-            Ready in {{ lead }} days &middot; Store pickup
-          {%- else -%}
-            Order for store pickup
-          {%- endif -%}
+          Order for store pickup · We notify when ready
         {%- else -%}
           Call (813) 971-2277 to confirm
         {%- endif -%}
@@ -97,11 +93,7 @@
         {%- elsif status == 'in_stock' -%}
           <strong>Ships promptly</strong> &middot; From UBC Tampa
         {%- elsif status == 'special_order' -%}
-          {%- if lead != blank -%}
-            Ships in {{ lead }} business days
-          {%- else -%}
-            Ships in 4–5 business days
-          {%- endif -%}
+          Available for online delivery
         {%- else -%}
           Currently out of stock
         {%- endif -%}
@@ -109,10 +101,9 @@
     </div>
   </div>
   {%- if status == 'special_order' -%}
-    <div style="margin-top:0.75rem;padding:0.7rem 0.85rem;border-radius:10px;background:#FBF7EE;border:1px solid #E5D4B3;color:#4B3510;font-size:1.25rem;line-height:1.45;">
+    <div style="margin-top:0.75rem;padding:0.7rem 0.85rem;border-radius:10px;background:#F8FAFC;border:1px solid #E2E8F0;color:#14202D;font-size:1.25rem;line-height:1.45;">
       <strong>What is Special Order?</strong> This item is ordered specifically for you when you check out.
-      {% if lead != blank %}Estimated arrival: <strong>{{ lead }} business days</strong>.{% else %}Estimated arrival: <strong>4–5 business days</strong>.{% endif %}
-      Choose <strong>Store Pickup</strong> (UBC notifies you when ready) or <strong>Online Delivery</strong> (shipped to your door{% if pickup_only %} — in-store pickup only for complete bikes{% endif %}).
+      Choose <strong>Store Pickup</strong> (UBC notifies you as soon as it is ready) or <strong>Online Delivery</strong> (shipped to your door{% if pickup_only %} — in-store pickup only for complete bikes{% endif %}).
     </div>
   {%- endif -%}
   <div class="ubc-pdp-fulfillment__foot">

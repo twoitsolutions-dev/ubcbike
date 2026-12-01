@@ -213,7 +213,7 @@ function summarizeArgs(args: unknown[]): unknown {
  * that creates products or creates collections/definitions. Publish/hide (status), price, sale price,
  * stock, discounts and reads stay allowed.
  */
-const CATALOG_OWNER_ONLY_OPS = new Set(['upsertProduct', 'ensureSmartCollections', 'ensureUbcMetafieldDefinitions', 'setVariantFulfillmentMetafields']);
+const CATALOG_OWNER_ONLY_OPS = new Set(['upsertProduct', 'ensureSmartCollections', 'ensureUbcMetafieldDefinitions']);
 function guardCatalogOwnedByOtherApp(api: ShopifyAdminPort): ShopifyAdminPort {
   return new Proxy(api, {
     get(target, prop, receiver) {

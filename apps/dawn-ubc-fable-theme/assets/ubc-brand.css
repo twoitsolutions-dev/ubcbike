@@ -242,12 +242,28 @@ html, body, .gradient, .color-scheme-1, main#MainContent {
   object-fit: contain !important;
   background: #FFFFFF;
 }
+.thumbnail-slider {
+  position: relative;
+  margin-top: 10px !important;
+  margin-bottom: 16px !important;
+}
+.thumbnail-slider .thumbnail-list__item {
+  position: relative !important;
+  aspect-ratio: 1 / 1 !important;
+  min-height: 72px;
+}
 .thumbnail-slider .thumbnail-list__item .thumbnail {
   border: 1.5px solid #E5E7EB !important;
   border-radius: 8px !important;
   background: #FFFFFF !important;
   padding: 4px !important;
   transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.ubc-pdp-trust-card {
+  position: relative;
+  z-index: 1;
+  clear: both;
+  margin-top: 16px !important;
 }
 .thumbnail-slider .thumbnail-list__item .thumbnail[aria-current="true"],
 .thumbnail-slider .thumbnail-list__item .thumbnail:hover {

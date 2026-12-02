@@ -1632,6 +1632,8 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
         physicalSafetyQty: z.number().int().min(0).max(100), supplierSafetyQty: z.number().int().min(0).max(100),
         maxOfferAgeHours: z.number().int().min(1).max(720), handlingDays: z.number().int().min(0).max(60),
         showUpcMatches: z.boolean().optional(),
+        specialOrderMinMarginPct: z.number().min(0).max(0.95).optional(),
+        specialOrderIdealMarginPct: z.number().min(0).max(0.95).optional(),
       }),
       branding: z.object({
         brandName: z.string().min(1).max(80),

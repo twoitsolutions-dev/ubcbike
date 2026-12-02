@@ -32,6 +32,8 @@ export async function renderSettings(ctx) {
   // ---- 1. Rules & Guardrails inputs ----
   const minM = num(Math.round(s.campaignRules.minMarginPct * 1000) / 10, { min: '0', max: '95', step: '0.5' });
   const warnM = num(Math.round(s.campaignRules.warnMarginPct * 1000) / 10, { min: '0', max: '95', step: '0.5' });
+  const soMinM = num(Math.round(((s.availability.specialOrderMinMarginPct ?? 0.42) * 1000)) / 10, { min: '0', max: '95', step: '0.5' });
+  const soIdealM = num(Math.round(((s.availability.specialOrderIdealMarginPct ?? 0.50) * 1000)) / 10, { min: '0', max: '95', step: '0.5' });
   const clamp = h('input', { type: 'checkbox', checked: !!s.campaignRules.clampToMinMargin, disabled: !canEdit });
   const physSafety = num(s.availability.physicalSafetyQty, { min: '0', max: '100' });
   const supSafety = num(s.availability.supplierSafetyQty, { min: '0', max: '100' });
@@ -64,6 +66,8 @@ export async function renderSettings(ctx) {
         maxOfferAgeHours: Number(maxAge.value),
         handlingDays: Number(handling.value),
         showUpcMatches: showUpcMatches.checked,
+        specialOrderMinMarginPct: Number(soMinM.value) / 100,
+        specialOrderIdealMarginPct: Number(soIdealM.value) / 100,
       },
       branding: {
         brandName: bName.value.trim() || 'Commerce Hub',
@@ -80,6 +84,10 @@ export async function renderSettings(ctx) {
       mount(rulesErr, h('div.notice.bad', 'The warning threshold must be at or above the minimum margin.'));
       return;
     }
+    if (body.availability.specialOrderIdealMarginPct < body.availability.specialOrderMinMarginPct) {
+      mount(rulesErr, h('div.notice.bad', 'Special Order ideal margin must be at or above Special Order minimum margin.'));
+      return;
+    }
     try {
       await ctx.api.saveSettings(body);
       toast(msg || 'Settings saved', 'ok');
@@ -93,7 +101,9 @@ export async function renderSettings(ctx) {
         card('Pricing & Margin Guardrails', h('div.stack',
           h('div.form-grid',
             h('label.field', 'Minimum margin (%)', minM, h('span.help', 'Default floor for campaigns and price edits')),
-            h('label.field', 'Warning threshold (%)', warnM)),
+            h('label.field', 'Warning threshold (%)', warnM),
+            h('label.field', 'Special Order min margin (%)', soMinM, h('span.help', 'Minimum margin floor (default 42%)')),
+            h('label.field', 'Special Order ideal margin (%)', soIdealM, h('span.help', 'Used when supplier has cost only, no MSRP (default 50%)'))),
           h('label.check', clamp, 'Raise prices to minimum margin instead of blocking'),
           h('div.notice.info', 'MAP cannot be disabled here. Below-MAP prices require an authorised MAP exception.'))),
         card('Availability & Lead Times', h('div.stack',

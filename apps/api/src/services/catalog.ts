@@ -132,9 +132,17 @@ export async function getSettings(db: Q, companyId: string) {
   }>(
     `SELECT campaign_rules, availability_rules, branding FROM company_settings WHERE company_id = $1`, [companyId]);
   if (!r.rows[0]) throw new Error('Company settings missing');
+  const av = r.rows[0].availability_rules as AvailabilitySettings & {
+    specialOrderMinMarginPct?: number;
+    specialOrderIdealMarginPct?: number;
+  };
   return {
     campaignRules: r.rows[0].campaign_rules,
-    availability: r.rows[0].availability_rules,
+    availability: {
+      ...av,
+      specialOrderMinMarginPct: typeof av.specialOrderMinMarginPct === 'number' ? av.specialOrderMinMarginPct : 0.42,
+      specialOrderIdealMarginPct: typeof av.specialOrderIdealMarginPct === 'number' ? av.specialOrderIdealMarginPct : 0.50,
+    },
     branding: { ...DEFAULT_BRANDING, ...(r.rows[0].branding || {}) },
   };
 }

@@ -305,6 +305,17 @@ export async function publishQbpSpecialOrdersJob(
   const settings = await getSettings(ctx.pool, companyId);
   const minQty = settings.availability.supplierSafetyQty;
   const maxAgeHours = settings.availability.maxOfferAgeHours;
+  const soMinMargin = settings.availability.specialOrderMinMarginPct ?? 0.42;
+  const soIdealMargin = settings.availability.specialOrderIdealMarginPct ?? 0.50;
+  const computeSoPrice = (baseCents: number, costCents: number | null, mapCents: number | null, msrpCents: number | null) => {
+    const c = costCents && costCents > 0 ? costCents : 0;
+    const minFloor = c > 0 && soMinMargin < 0.99 ? Math.ceil(c / (1 - soMinMargin)) : 0;
+    const idealPrice = c > 0 && soIdealMargin < 0.99 ? Math.ceil(c / (1 - soIdealMargin)) : 0;
+    if (baseCents > 0 || (mapCents ?? 0) > 0 || (msrpCents ?? 0) > 0) {
+      return Math.max(baseCents || 0, mapCents || 0, baseCents > 0 ? 0 : (msrpCents || 0), minFloor);
+    }
+    return idealPrice;
+  };
 
   // 1. Lightspeed items with 0 physical stock that have fresh stock in QBP or JBI and aren't in Shopify yet
   // (preferring QBP photos/description when available).
@@ -356,13 +367,13 @@ export async function publishQbpSpecialOrdersJob(
     `SELECT so.id AS offer_id, so.supplier_sku, COALESCE(so.brand, '') AS brand, so.title, so.upc, so.mpn,
             so.category, so.description, so.images, so.cost_cents, so.msrp_cents, so.map_cents
      FROM supplier_offers so
-     JOIN suppliers s ON s.id = so.supplier_id AND s.code = 'QBP'
+     JOIN suppliers s ON s.id = so.supplier_id AND s.code IN ('QBP', 'JBI', 'HLC', 'SPECIALIZED')
      WHERE so.company_id = $1
        AND so.variant_id IS NULL
        AND so.upc IS NOT NULL AND so.upc <> ''
        AND so.qty_available > $2
        AND so.reported_at >= now() - ($3::int * interval '1 hour')
-       AND (COALESCE(so.msrp_cents, 0) > 0 OR COALESCE(so.map_cents, 0) > 0)
+       AND (COALESCE(so.msrp_cents, 0) > 0 OR COALESCE(so.map_cents, 0) > 0 OR COALESCE(so.cost_cents, 0) > 0)
        AND NOT EXISTS (
          SELECT 1 FROM variants v WHERE v.company_id = $1 AND v.upc IS NOT NULL AND ltrim(v.upc, '0') = ltrim(so.upc, '0')
        )
@@ -382,7 +393,7 @@ export async function publishQbpSpecialOrdersJob(
   for (const row of lsZeroRes.rows) {
     try {
       const barcode = formatRetailBarcode(row.upc) ?? row.upc.trim();
-      const priceCents = Math.max(row.price_cents || 0, row.qbp_map_cents || 0, row.price_cents > 0 ? 0 : (row.qbp_msrp_cents || 0));
+      const priceCents = computeSoPrice(row.price_cents || 0, row.cost_cents ?? row.qbp_cost_cents, row.qbp_map_cents, row.qbp_msrp_cents);
       if (!(priceCents > 0)) continue;
       const title = (row.qbp_title || row.title || row.sku).trim();
       const vendor = (row.qbp_brand || row.brand || 'UBC').trim();
@@ -435,7 +446,7 @@ export async function publishQbpSpecialOrdersJob(
   for (const row of qbpOnlyRows) {
     try {
       const barcode = formatRetailBarcode(row.upc) ?? row.upc.trim();
-      const priceCents = Math.max(row.map_cents || 0, row.msrp_cents || 0);
+      const priceCents = computeSoPrice(0, row.cost_cents, row.map_cents, row.msrp_cents);
       if (!(priceCents > 0)) continue;
       const prodRef = `sup-qbp-${row.supplier_sku}`;
       const varRef = `sup-qbp-${row.supplier_sku}`;

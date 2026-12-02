@@ -389,6 +389,89 @@ export async function renderIntegrations(ctx) {
   const lsConnected = ls.status === 'connected';
   const shConnected = sh.status === 'connected';
 
+  if (!isHubAdmin) {
+    const simpleVendor = (code, label, fallbackNote) => {
+      const stats = supByCode[code.toLowerCase()] || { offers: 0, unmatched: 0, last_sync: null };
+      const raw = bySystem[code.toLowerCase()] || { status: 'not_connected' };
+      const connected = raw.status === 'connected' || stats.offers > 0;
+      return h('section.conn-card',
+        h('div.conn-card-top',
+          h('div.conn-brand',
+            h('div.conn-mark', code),
+            h('div',
+              h('div.conn-title', label),
+              h('div.conn-role', stats.offers > 0 ? fmtNum(stats.offers) + ' catalog items · ' + fmtNum(stats.offers - stats.unmatched) + ' matched' : fallbackNote))),
+          h('div.conn-pills',
+            connected ? h('span.badge.ok', 'Connected') : h('span.badge', 'Via Workstand'))),
+        h('div.conn-foot',
+          h('span.small.muted', 'Last sync: ' + (stats.last_sync ? shortAge(stats.last_sync) : '—')),
+          h('a.btn.sm.ghost', { href: '#/suppliers' }, 'Vendors →')));
+    };
+
+    return h('div.stack',
+      pageHead('Settings & Tools · Connections', 'Store POS, Shopify and distributor sync status', [
+        h('button.btn', { onclick: refreshView }, 'Refresh'),
+        h('a.btn.ghost', { href: '#/activity' }, 'Jobs & Errors →'),
+      ]),
+      settingsWorkspaceTabs('connections', false),
+      h('div.conn-grid',
+        h('section.conn-card',
+          h('div.conn-card-top',
+            h('div.conn-brand',
+              h('div.conn-mark.ls', 'LS'),
+              h('div',
+                h('div.conn-title', 'Lightspeed POS'),
+                h('div.conn-role', fmtNum(lsTele.inStockSkus) + ' in-stock SKUs · ' + fmtNum(lsTele.totalUnits) + ' units'))),
+            h('div.conn-pills', statusPill(ls.status, isDemo))),
+          h('div.conn-foot',
+            canCatalogWrite && ctx.api.syncLightspeed ? h('button.btn.sm.primary', {
+              onclick: async (ev) => {
+                const btn = ev.currentTarget;
+                btn.disabled = true;
+                try {
+                  const res = await ctx.api.syncLightspeed({});
+                  toast('Lightspeed POS sync started…', 'ok');
+                  if (res && res.jobId) await watchJob(ctx.api, res.jobId, { label: 'Lightspeed POS Sync' });
+                  refreshView();
+                } catch (err) {
+                  toast(err.message || 'Sync failed', 'bad');
+                  btn.disabled = false;
+                }
+              },
+            }, 'Sync POS Now') : h('span.small.muted', 'Last sync: ' + shortAge(lsTele.lastSyncAt)),
+            h('a.btn.sm.ghost', { href: '#/lightspeed-sheet' }, 'Bulk Sheet →'))),
+        h('section.conn-card',
+          h('div.conn-card-top',
+            h('div.conn-brand',
+              h('div.conn-mark.sh', 'SH'),
+              h('div',
+                h('div.conn-title', 'Shopify Online Store'),
+                h('div.conn-role', fmtNum(shTele.linkedVariants) + ' linked variants · ' + (shTele.shopDomain || 'ubcbike.myshopify.com')))),
+            h('div.conn-pills', statusPill(sh.status, isDemo))),
+          h('div.conn-foot',
+            canCatalogWrite && ctx.api.flushPipeline ? h('button.btn.sm.primary', {
+              onclick: async (ev) => {
+                const btn = ev.currentTarget;
+                btn.disabled = true;
+                try {
+                  const res = await ctx.api.flushPipeline();
+                  toast('Pushing ready updates to Shopify…', 'ok');
+                  if (res && res.jobId) await watchJob(ctx.api, res.jobId, { label: 'Shopify Push' });
+                  refreshView();
+                } catch (err) {
+                  toast(err.message || 'Push failed', 'bad');
+                  btn.disabled = false;
+                }
+              },
+            }, 'Push Ready Updates') : h('span.small.muted', 'Last sync: ' + shortAge(shTele.lastTagSyncAt)),
+            shTele.storeUrl ? h('a.btn.sm.ghost', { href: shTele.storeUrl, target: '_blank', rel: 'noopener' }, 'Open Store ↗') : null)),
+        simpleVendor('QBP', 'Quality Bicycle Products (QBP)', 'Parts & accessories'),
+        simpleVendor('JBI', 'J&B Importers (JBI)', 'Parts & accessories'),
+        simpleVendor('HLC', 'Hawley-Lambert (HLC)', 'Parts & accessories'),
+        simpleVendor('SPE', 'Specialized (Workstand)', 'Catalog via Workstand')),
+      card('Recent Sync Activity', activityBody, { flush: !!(liveRows.length || demoRows.length) }));
+  }
+
   return h('div.stack',
     pageHead(
       'Settings & Sync · Connections',

@@ -84,6 +84,7 @@ export function createHttpDriver() {
     reportsUnlinkedUpc: () => req('GET', '/api/reports/unlinked-upc'),
     reportsScanUnlinkedUpc: () => req('POST', '/api/reports/unlinked-upc/scan', {}),
     reportsMarginIssues: () => req('GET', '/api/reports/margin-issues'),
+    reportsHeldReview: () => req('GET', '/api/reports/held-review'),
     reportsSalesProfitability: (days) => req('GET', '/api/reports/sales-profitability' + qs({ days })),
     reportsDaysWithoutSales: (minDays) => req('GET', '/api/reports/days-without-sales' + qs({ minDays })),
     reportsSyncLightspeedSales: () => req('POST', '/api/reports/days-without-sales/sync', {}),

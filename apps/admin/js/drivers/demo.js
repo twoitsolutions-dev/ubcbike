@@ -1079,6 +1079,14 @@ export function createDemoDriver() {
       return { rates: [{ service_name: 'UPS Ground', total_price: '15950', description: 'DEMO dimensional quote' }], debug: { source: 'demo' } };
     },
     async registerCarrierService() { can('settings.manage'); return { ok: true, carrierServiceId: 'demo-1' }; },
+    async reportsHeldReview() {
+      can('catalog.read');
+      return {
+        generatedAt: new Date().toISOString(),
+        held: { total: 0, byReason: [], items: [] },
+        pendingMatches: { total: 0, byReason: [], items: [] },
+      };
+    },
     async reportsMarginIssues() {
       can('catalog.read');
       const items = ds.items.filter((i) => !i.costCents || i.priceCents < i.costCents).slice(0, 50).map((i) => ({

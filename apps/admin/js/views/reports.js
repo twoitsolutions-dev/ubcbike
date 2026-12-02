@@ -21,14 +21,14 @@ function kpiBox(label, value, cls) {
 }
 
 export async function renderReports(ctx) {
-  const cache = { shopify: null, noUpc: null, unlinkedUpc: null, margin: null, sales: {}, aging: {} };
+  const cache = { shopify: null, noUpc: null, unlinkedUpc: null, margin: null, held: null, sales: {}, aging: {} };
   const rawTab = ctx.query.report || ctx.query.tab || 'matched';
   const TAB_ALIAS = {
     catalog: 'collections',
     upc: 'unlinked_upc',
   };
   let activeSub = TAB_ALIAS[rawTab] || rawTab;
-  const VALID_TABS = ['matched', 'unlinked_upc', 'no_upc', 'photos', 'collections', 'margin', 'sales', 'aging'];
+  const VALID_TABS = ['matched', 'held', 'unlinked_upc', 'no_upc', 'photos', 'collections', 'margin', 'sales', 'aging'];
   if (VALID_TABS.indexOf(activeSub) === -1) activeSub = 'matched';
   let salesDays = ctx.query.days || '30';
   let agingDays = ctx.query.minDays !== undefined && ctx.query.minDays !== '' ? String(ctx.query.minDays) : '0';
@@ -38,6 +38,7 @@ export async function renderReports(ctx) {
 
   const TABS = [
     ['matched', 'UPC Matches'],
+    ['held', 'Held & Review'],
     ['unlinked_upc', 'Not in Shopify'],
     ['no_upc', 'Missing UPC'],
     ['photos', 'Missing Photos'],
@@ -85,6 +86,12 @@ export async function renderReports(ctx) {
     return cache.margin;
   }
 
+  async function ensureHeld(refresh) {
+    if (!refresh && cache.held) return cache.held;
+    cache.held = await ctx.api.reportsHeldReview();
+    return cache.held;
+  }
+
   async function ensureSales(days, refresh) {
     if (!refresh && cache.sales[days]) return cache.sales[days];
     cache.sales[days] = await ctx.api.reportsSalesProfitability(days);
@@ -124,6 +131,10 @@ export async function renderReports(ctx) {
         const r = await ensureMargin(refresh);
         if (!ctx.isCurrent()) return;
         renderMarginReport(r);
+      } else if (activeSub === 'held') {
+        const r = await ensureHeld(refresh);
+        if (!ctx.isCurrent()) return;
+        renderHeldReport(r);
       } else if (activeSub === 'sales') {
         const r = await ensureSales(salesDays, refresh);
         if (!ctx.isCurrent()) return;
@@ -815,6 +826,97 @@ export async function renderReports(ctx) {
         kpiBox('Capital tied up (Cost)', money(s.totalCostCents || 0), 'warn'),
         kpiBox('No recorded Hub sale', s.neverSoldCount || 0)),
       agingCard.el);
+  }
+
+  function renderHeldReport(r) {
+    const held = r.held || { total: 0, byReason: [], items: [] };
+    const pm = r.pendingMatches || { total: 0, byReason: [], items: [] };
+    const REASON_LABELS = {
+      below_map: 'Below MAP floor',
+      map_violation: 'Below MAP floor',
+      low_margin: 'Margin below minimum',
+      negative_margin: 'Negative margin (loss)',
+      missing_cost: 'Missing cost in Lightspeed',
+      no_cost: 'Missing cost in Lightspeed',
+      price_jump: 'Large price change',
+      missing_photo: 'Missing product photo',
+      duplicate_upc: 'Duplicate UPC',
+    };
+    const labelFor = (code) => REASON_LABELS[code] || String(code || 'unknown').replace(/_/g, ' ');
+
+    let heldSearch = '';
+    let heldReason = '';
+    const heldSearchInput = h('input.rep-search', {
+      type: 'search',
+      placeholder: 'Search title, SKU, brand, reason…',
+      oninput: (e) => { heldSearch = (e.target.value || '').trim().toLowerCase(); heldCard.redraw(); },
+    });
+    const heldReasonSel = h('select.input', {
+      style: { width: 'auto', minWidth: '210px' },
+      onchange: (e) => { heldReason = e.target.value; heldCard.redraw(); },
+    }, [
+      h('option', { value: '' }, 'All hold reasons (' + (held.items || []).length + ')'),
+      ...(held.byReason || []).map((b) => h('option', { value: b.reason }, labelFor(b.reason) + ' (' + b.n + ')')),
+    ]);
+
+    const heldCard = renderPaginatedCard({
+      title: 'Held for Review (Safety Rules)',
+      meta: (held.total || 0).toLocaleString('en-US') + ' staged items held · ' + dateTime(r.generatedAt),
+      defaultSort: { key: 'qty', dir: 'desc' },
+      toolbar: h('div.rep-filters', heldSearchInput, heldReasonSel),
+      getRows: () => (held.items || []).filter((it) => {
+        if (heldReason && (it.reasons || []).indexOf(heldReason) === -1) return false;
+        if (!heldSearch) return true;
+        return (it.sku + ' ' + it.title + ' ' + it.brand + ' ' + (it.reasons || []).join(' ')).toLowerCase().includes(heldSearch);
+      }),
+      columns: [
+        { key: 'sku', label: 'SKU', sortValue: (it) => it.sku || '', render: (it) => h('code', it.sku || '—') },
+        { key: 'title', label: 'Item', cls: 'title-cell', sortValue: (it) => it.title || '', render: (it) => h('div', h('strong', it.title), it.brand ? h('div.small.muted', it.brand + ' · ' + it.stream) : null) },
+        { key: 'reason', label: 'Why Held', sortValue: (it) => (it.reasons || [])[0] || '', render: (it) => h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } }, ...(it.reasons || []).map((rc) => h('span.badge.warn', labelFor(rc)))) },
+        { key: 'price', label: 'Price', num: true, sortValue: (it) => it.priceCents || 0, render: (it) => money(it.priceCents || 0) },
+        { key: 'cost', label: 'Cost', num: true, sortValue: (it) => it.costCents || 0, render: (it) => (it.costCents ? money(it.costCents) : h('span.muted', '—')) },
+        { key: 'map', label: 'MAP', num: true, sortValue: (it) => it.mapCents || 0, render: (it) => (it.mapCents ? money(it.mapCents) : h('span.muted', '—')) },
+        { key: 'qty', label: 'On Hand', num: true, sortValue: (it) => it.physicalQty || 0, render: (it) => String(it.physicalQty || 0) },
+      ],
+      empty: 'No held items match this filter.',
+      onCsv: (rows) => downloadCsv(
+        'ubc-held-for-review.csv',
+        ['SKU', 'Title', 'Brand', 'Stream', 'Reasons', 'Price ($)', 'Cost ($)', 'MAP ($)', 'On Hand'],
+        rows.map((it) => [it.sku, it.title, it.brand, it.stream, (it.reasons || []).join('; '), ((it.priceCents || 0) / 100).toFixed(2), it.costCents ? (it.costCents / 100).toFixed(2) : '', it.mapCents ? (it.mapCents / 100).toFixed(2) : '', it.physicalQty || 0]),
+      ),
+    });
+
+    let pmSearch = '';
+    const pmSearchInput = h('input.rep-search', {
+      type: 'search',
+      placeholder: 'Search Shopify title, barcode, Lightspeed SKU…',
+      oninput: (e) => { pmSearch = (e.target.value || '').trim().toLowerCase(); pmCard.redraw(); },
+    });
+    const pmCard = renderPaginatedCard({
+      title: 'Pending UPC Match Approvals',
+      meta: (pm.total || 0).toLocaleString('en-US') + ' waiting confirmation',
+      toolbar: h('div.rep-filters', pmSearchInput, h('a.btn.sm.primary', { href: '#/upc-matches' }, 'Review & Approve →')),
+      getRows: () => (pm.items || []).filter((it) => {
+        if (!pmSearch) return true;
+        return ((it.shopifyTitle || '') + ' ' + (it.barcode || '') + ' ' + (it.lsSku || '') + ' ' + (it.lsTitle || '') + ' ' + (it.reason || '')).toLowerCase().includes(pmSearch);
+      }),
+      columns: [
+        { key: 'kind', label: 'Type', sortValue: (it) => it.kind || '', render: (it) => h('span.badge', it.kind || 'add') },
+        { key: 'shopify', label: 'Shopify Product', cls: 'title-cell', sortValue: (it) => it.shopifyTitle || '', render: (it) => h('div', h('strong', it.shopifyTitle || '—'), it.barcode ? h('div.small.muted.mono', 'UPC: ' + it.barcode) : null) },
+        { key: 'ls', label: 'Matched Lightspeed Item', cls: 'title-cell', sortValue: (it) => it.lsTitle || '', render: (it) => h('div', h('strong', it.lsTitle || '—'), it.lsSku ? h('div.small.muted.mono', 'SKU: ' + it.lsSku) : null) },
+        { key: 'reason', label: 'Why Needs Approval', sortValue: (it) => it.reason || '', render: (it) => h('span.badge.warn', it.reason) },
+      ],
+      empty: 'No pending UPC match proposals.',
+    });
+
+    const reasonKpis = (held.byReason || []).slice(0, 4).map((b) => kpiBox(labelFor(b.reason), b.n, 'warn'));
+    mount(bodyHost,
+      h('div.kpis.dash-kpis',
+        kpiBox('Held for Review', held.total || 0, held.total ? 'warn' : 'ok'),
+        kpiBox('Pending UPC Matches', pm.total || 0, pm.total ? 'warn' : 'ok'),
+        ...reasonKpis),
+      pmCard.el,
+      heldCard.el);
   }
 
   const refreshBtn = ctx.api.refreshSkuIndex && (!ctx.can || ctx.can('catalog.write'))

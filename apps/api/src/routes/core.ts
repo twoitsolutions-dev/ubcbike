@@ -888,6 +888,93 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
+  app.get('/api/reports/held-review', { preHandler: requireAuth(ctx, 'catalog.read') }, async (req) => {
+    const companyId = req.session!.companyId;
+    const [holdReasonRows, heldRows, pendingUpcSummaryRows, pendingUpcRows] = await Promise.all([
+      ctx.pool.query<{ reason: string; n: number }>(
+        `SELECT reason, count(*)::int AS n
+         FROM outbound_sync_staging oss,
+              jsonb_array_elements_text(CASE WHEN jsonb_typeof(oss.hold_reasons) = 'array' THEN oss.hold_reasons ELSE '[]'::jsonb END) AS reason
+         WHERE oss.company_id = $1 AND oss.decision = 'held_for_review'
+         GROUP BY reason
+         ORDER BY n DESC`,
+        [companyId],
+      ),
+      ctx.pool.query<{
+        id: number; stream: string; hold_reasons: unknown; updated_at: string;
+        title: string; brand: string; sku: string;
+        price_cents: number; cost_cents: number | null; map_cents: number | null; physical_qty: number;
+      }>(
+        `SELECT oss.id, oss.stream, oss.hold_reasons, oss.updated_at,
+                c.title, c.brand, c.sku, c.price_cents, c.cost_cents, c.map_cents, c.physical_qty
+         FROM outbound_sync_staging oss
+         JOIN catalog_items c ON c.id = oss.variant_id AND c.company_id = oss.company_id
+         WHERE oss.company_id = $1 AND oss.decision = 'held_for_review'
+         ORDER BY oss.updated_at DESC
+         LIMIT 800`,
+        [companyId],
+      ),
+      ctx.pool.query<{ kind: string; reason: string; n: number }>(
+        `SELECT kind, COALESCE(NULLIF(note, ''), 'Needs manual confirmation (SKU/MPN or duplicate UPC)') AS reason, count(*)::int AS n
+         FROM upc_link_proposals
+         WHERE company_id = $1 AND status = 'pending'
+         GROUP BY 1, 2
+         ORDER BY n DESC`,
+        [companyId],
+      ),
+      ctx.pool.query<{
+        id: number; kind: string; shopify_title: string | null; shopify_barcode: string | null;
+        shopify_price_cents: number | null; note: string | null;
+        ls_sku: string | null; ls_title: string | null; ls_brand: string | null;
+      }>(
+        `SELECT p.id, p.kind, p.shopify_title, p.shopify_barcode, p.shopify_price_cents, p.note,
+                c.sku AS ls_sku, c.title AS ls_title, c.brand AS ls_brand
+         FROM upc_link_proposals p
+         LEFT JOIN catalog_items c ON c.id = p.variant_id AND c.company_id = p.company_id
+         WHERE p.company_id = $1 AND p.status = 'pending'
+         ORDER BY p.id DESC
+         LIMIT 300`,
+        [companyId],
+      ),
+    ]);
+
+    return {
+      generatedAt: new Date().toISOString(),
+      held: {
+        total: heldRows.rows.length,
+        byReason: holdReasonRows.rows,
+        items: heldRows.rows.map((r) => ({
+          id: r.id,
+          stream: r.stream,
+          reasons: Array.isArray(r.hold_reasons) ? r.hold_reasons : [],
+          updatedAt: r.updated_at,
+          title: r.title,
+          brand: r.brand,
+          sku: r.sku,
+          priceCents: r.price_cents,
+          costCents: r.cost_cents,
+          mapCents: r.map_cents,
+          physicalQty: r.physical_qty,
+        })),
+      },
+      pendingMatches: {
+        total: pendingUpcSummaryRows.rows.reduce((s, r) => s + r.n, 0),
+        byReason: pendingUpcSummaryRows.rows,
+        items: pendingUpcRows.rows.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          shopifyTitle: r.shopify_title,
+          barcode: r.shopify_barcode,
+          shopifyPriceCents: r.shopify_price_cents,
+          reason: r.note || 'Needs manual confirmation (SKU/MPN or duplicate UPC)',
+          lsSku: r.ls_sku,
+          lsTitle: r.ls_title,
+          lsBrand: r.ls_brand,
+        })),
+      },
+    };
+  });
+
   app.get('/api/reports/sales-profitability', { preHandler: requireAuth(ctx, 'catalog.read') }, async (req) => {
     const companyId = req.session!.companyId;
     const rawDays = String((req.query as Record<string, unknown>).days || '30');

@@ -26,9 +26,10 @@ export async function renderReports(ctx) {
   const TAB_ALIAS = {
     catalog: 'collections',
     upc: 'unlinked_upc',
+    no_upc: 'unlinked_upc',
   };
   let activeSub = TAB_ALIAS[rawTab] || rawTab;
-  const VALID_TABS = ['matched', 'held', 'unlinked_upc', 'no_upc', 'photos', 'collections', 'margin', 'sales', 'aging'];
+  const VALID_TABS = ['matched', 'held', 'unlinked_upc', 'photos', 'collections', 'margin', 'sales', 'aging'];
   if (VALID_TABS.indexOf(activeSub) === -1) activeSub = 'matched';
   let salesDays = ctx.query.days || '30';
   let agingDays = ctx.query.minDays !== undefined && ctx.query.minDays !== '' ? String(ctx.query.minDays) : '0';
@@ -39,8 +40,7 @@ export async function renderReports(ctx) {
   const TABS = [
     ['matched', 'UPC Matches'],
     ['held', 'Held & Review'],
-    ['unlinked_upc', 'Not in Shopify'],
-    ['no_upc', 'Missing UPC'],
+    ['unlinked_upc', 'Missing UPC & Not in Shopify'],
     ['photos', 'Missing Photos'],
     ['collections', 'Collections'],
     ['margin', 'Margins & MAP'],
@@ -400,6 +400,7 @@ export async function renderReports(ctx) {
     const rowsAll = r.rows || [];
     let q = '';
     let reasonFilter = '';
+    let catalogFilter = '';
     let brandFilter = '';
     let catFilter = '';
 
@@ -410,18 +411,22 @@ export async function renderReports(ctx) {
       no_upc: ['Missing UPC', 'bad'],
     };
 
+    const sourceCounts = new Map();
     const brandCounts = new Map();
     const catCounts = new Map();
     for (const it of rowsAll) {
+      const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
+      for (const src of srcs) sourceCounts.set(src, (sourceCounts.get(src) || 0) + 1);
       if (it.brand) brandCounts.set(it.brand, (brandCounts.get(it.brand) || 0) + 1);
       if (it.category) catCounts.set(it.category, (catCounts.get(it.category) || 0) + 1);
     }
+    const sortedSources = Array.from(sourceCounts.entries()).sort((a, b) => b[1] - a[1]);
     const sortedBrands = Array.from(brandCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
     const sortedCats = Array.from(catCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
 
     const searchInput = h('input.rep-search', {
       type: 'search',
-      placeholder: 'Search title, Store ID, UPC, brand…',
+      placeholder: 'Search title, Store ID, UPC, brand, catalog…',
       oninput: (e) => { q = (e.target.value || '').trim().toLowerCase(); list.redraw(); },
     });
 
@@ -431,9 +436,17 @@ export async function renderReports(ctx) {
     }, [
       h('option', { value: '' }, 'All reasons (' + rowsAll.length + ')'),
       h('option', { value: 'not_in_shopify' }, 'Not in Shopify (' + (s.notInShopifyCount || 0) + ')'),
+      h('option', { value: 'no_upc' }, 'Missing UPC (' + (s.noUpcCount || 0) + ')'),
       h('option', { value: 'invalid_upc' }, 'Invalid UPC (' + (s.invalidUpcCount || 0) + ')'),
       h('option', { value: 'duplicate_upc' }, 'Duplicate UPC (' + (s.duplicateUpcCount || 0) + ')'),
-      h('option', { value: 'no_upc' }, 'Missing UPC (' + (s.noUpcCount || 0) + ')'),
+    ]);
+
+    const sourceSel = h('select.input', {
+      style: { width: 'auto', minWidth: '175px' },
+      onchange: (e) => { catalogFilter = e.target.value; list.redraw(); },
+    }, [
+      h('option', { value: '' }, 'All catalogs (' + rowsAll.length + ')'),
+      ...sortedSources.map(([src, n]) => h('option', { value: src }, src + ' (' + n + ')')),
     ]);
 
     const brandSel = h('select.input', {
@@ -496,13 +509,17 @@ export async function renderReports(ctx) {
       title: 'Unlinked In-Stock Lightspeed Items · UPC Check',
       meta: (r.needsScan ? 'Not scanned against Shopify yet — click Scan Shopify UPCs · ' : '') + (r.generatedAt ? dateTime(r.generatedAt) : ''),
       defaultSort: { key: 'onHand', dir: 'desc' },
-      toolbar: h('div.rep-filters', searchInput, reasonSel, brandSel, catSel, scanBtn, publishQbpBtn),
+      toolbar: h('div.rep-filters', searchInput, reasonSel, sourceSel, brandSel, catSel, scanBtn, publishQbpBtn),
       getRows: () => rowsAll.filter((it) => {
         if (reasonFilter && it.reason !== reasonFilter) return false;
+        if (catalogFilter) {
+          const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
+          if (srcs.indexOf(catalogFilter) === -1) return false;
+        }
         if (brandFilter && it.brand !== brandFilter) return false;
         if (catFilter && it.category !== catFilter) return false;
         if (!q) return true;
-        return (it.sku + ' ' + it.upc + ' ' + it.title + ' ' + it.brand + ' ' + it.category).toLowerCase().includes(q);
+        return (it.sku + ' ' + it.upc + ' ' + it.title + ' ' + it.brand + ' ' + it.category + ' ' + (it.catalogLabel || '')).toLowerCase().includes(q);
       }),
       columns: [
         {
@@ -515,12 +532,22 @@ export async function renderReports(ctx) {
         },
         {
           key: 'title',
-          label: 'Lightspeed Item',
+          label: 'Item',
           cls: 'title-cell',
           sortValue: (it) => it.title || '',
           render: (it) => h('div',
             h('strong', it.title),
             it.brand ? h('div.small.muted', it.brand + (it.category ? ' · ' + it.category : '')) : null),
+        },
+        {
+          key: 'catalog',
+          label: 'Catalog / Source',
+          sortValue: (it) => it.catalogLabel || 'Lightspeed POS',
+          render: (it) => {
+            const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
+            return h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } },
+              ...srcs.map((src) => h('span.badge', { class: src === 'Lightspeed POS' ? '' : 'ok' }, src)));
+          },
         },
         { key: 'onHand', label: 'On Hand', num: true, sortValue: (it) => Number(it.onHand || 0), render: (it) => String(it.onHand || 0) },
         {
@@ -536,13 +563,14 @@ export async function renderReports(ctx) {
       empty: 'No unlinked in-stock items match this filter.',
       onCsv: (rows) => downloadCsv(
         'ubc-unlinked-upc-report.csv',
-        ['Store ID', 'UPC', 'Title', 'Brand', 'Category', 'On Hand', 'Reason'],
+        ['Store ID', 'UPC', 'Title', 'Brand', 'Category', 'Catalog / Source', 'On Hand', 'Reason'],
         rows.map((it) => [
           it.sku,
           it.upc,
           it.title,
           it.brand,
           it.category,
+          it.catalogLabel || 'Lightspeed POS',
           it.onHand,
           (REASON_META[it.reason] && REASON_META[it.reason][0]) || it.reason,
         ]),

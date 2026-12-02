@@ -1058,8 +1058,35 @@ export async function getUnlinkedUpcReport(ctx: AppContext, companyId: string) {
     `SELECT report FROM shopify_unlinked_upc_reports WHERE company_id = $1 AND shop_domain = $2`,
     [companyId, shop],
   ).catch(() => ({ rows: [] as { report: Record<string, unknown> }[] }));
+
+  const attachCatalogSources = async (rows: Record<string, unknown>[]) => {
+    const vids = rows.map((r) => String(r.variantId || '')).filter(Boolean);
+    const byVid = new Map<string, string[]>();
+    if (vids.length > 0) {
+      const sup = await ctx.pool.query<{ vid: string; suppliers: string[] | null }>(
+        `SELECT so.variant_id::text AS vid,
+                array_agg(DISTINCT s.code ORDER BY s.code) FILTER (WHERE s.code IS NOT NULL) AS suppliers
+         FROM supplier_offers so
+         JOIN suppliers s ON s.id = so.supplier_id
+         WHERE so.company_id = $1 AND so.variant_id = ANY($2::uuid[])
+         GROUP BY so.variant_id`,
+        [companyId, vids],
+      ).catch(() => ({ rows: [] as { vid: string; suppliers: string[] | null }[] }));
+      for (const r of sup.rows) {
+        if (Array.isArray(r.suppliers)) byVid.set(r.vid, r.suppliers);
+      }
+    }
+    return rows.map((r) => {
+      const sups = byVid.get(String(r.variantId || '')) ?? [];
+      const sources = ['Lightspeed POS', ...sups.filter((s) => s !== 'Lightspeed POS')];
+      return { ...r, catalogSources: sources, catalogLabel: sources.join(' + ') };
+    });
+  };
+
   if (cached.rows[0]?.report) {
-    return cached.rows[0].report;
+    const rep = cached.rows[0].report;
+    const rawRows = Array.isArray(rep.rows) ? (rep.rows as Record<string, unknown>[]) : [];
+    return { ...rep, rows: await attachCatalogSources(rawRows) };
   }
 
   const unlinked = await ctx.pool.query<{
@@ -1123,6 +1150,6 @@ export async function getUnlinkedUpcReport(ctx: AppContext, companyId: string) {
       noUpcCount,
       totalUnits,
     },
-    rows: rows.slice(0, 2000),
+    rows: await attachCatalogSources(rows.slice(0, 2000)),
   };
 }

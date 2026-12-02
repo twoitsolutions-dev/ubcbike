@@ -405,10 +405,10 @@ export async function renderReports(ctx) {
     let catFilter = '';
 
     const REASON_META = {
-      not_in_shopify: ['Not in Shopify', ''],
-      invalid_upc: ['Invalid UPC', 'bad'],
-      duplicate_upc: ['Duplicate UPC', 'warn'],
-      no_upc: ['Missing UPC', 'bad'],
+      not_in_shopify: ['No matching barcode in Shopify', '', 'Valid Lightspeed UPC, but no Shopify product has this barcode yet (add UPC in Shopify or create product).'],
+      invalid_upc: ['Invalid UPC in Lightspeed', 'bad', 'Barcode in Lightspeed is not a valid 8/12/13/14-digit UPC/EAN.'],
+      duplicate_upc: ['Duplicate UPC', 'warn', 'Same barcode appears on multiple items in Lightspeed or Shopify.'],
+      no_upc: ['Missing UPC in Lightspeed', 'bad', 'Item has no barcode in Lightspeed — add UPC in Lightspeed so it can sync.'],
     };
 
     const sourceCounts = new Map();
@@ -431,13 +431,13 @@ export async function renderReports(ctx) {
     });
 
     const reasonSel = h('select.input', {
-      style: { width: 'auto', minWidth: '175px' },
+      style: { width: 'auto', minWidth: '215px' },
       onchange: (e) => { reasonFilter = e.target.value; list.redraw(); },
     }, [
       h('option', { value: '' }, 'All reasons (' + rowsAll.length + ')'),
-      h('option', { value: 'not_in_shopify' }, 'Not in Shopify (' + (s.notInShopifyCount || 0) + ')'),
-      h('option', { value: 'no_upc' }, 'Missing UPC (' + (s.noUpcCount || 0) + ')'),
-      h('option', { value: 'invalid_upc' }, 'Invalid UPC (' + (s.invalidUpcCount || 0) + ')'),
+      h('option', { value: 'not_in_shopify' }, 'No matching barcode in Shopify (' + (s.notInShopifyCount || 0) + ')'),
+      h('option', { value: 'no_upc' }, 'Missing UPC in Lightspeed (' + (s.noUpcCount || 0) + ')'),
+      h('option', { value: 'invalid_upc' }, 'Invalid UPC in Lightspeed (' + (s.invalidUpcCount || 0) + ')'),
       h('option', { value: 'duplicate_upc' }, 'Duplicate UPC (' + (s.duplicateUpcCount || 0) + ')'),
     ]);
 
@@ -552,11 +552,13 @@ export async function renderReports(ctx) {
         { key: 'onHand', label: 'On Hand', num: true, sortValue: (it) => Number(it.onHand || 0), render: (it) => String(it.onHand || 0) },
         {
           key: 'reason',
-          label: 'Reason',
+          label: 'Why Not Linked',
           sortValue: (it) => it.reason || '',
           render: (it) => {
-            const m = REASON_META[it.reason] || ['Unknown', ''];
-            return h('span.badge', { class: m[1] }, m[0]);
+            const m = REASON_META[it.reason] || ['Unknown', '', ''];
+            return h('div',
+              h('span.badge', { class: m[1], title: m[2] || '' }, m[0]),
+              m[2] ? h('div.small.muted', { style: { maxWidth: '280px', whiteSpace: 'normal', marginTop: '2px' } }, m[2]) : null);
           },
         },
       ],

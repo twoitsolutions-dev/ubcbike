@@ -323,7 +323,7 @@ export async function publishQbpSpecialOrdersJob(
      FROM variants v
      JOIN products p ON p.id = v.product_id AND p.company_id = v.company_id
      JOIN supplier_offers so ON so.company_id = v.company_id AND so.variant_id = v.id
-     JOIN suppliers s ON s.id = so.supplier_id AND s.code IN ('QBP', 'JBI')
+     JOIN suppliers s ON s.id = so.supplier_id AND s.code IN ('QBP', 'JBI', 'HLC', 'SPECIALIZED')
      WHERE v.company_id = $1
        AND p.status <> 'hidden'
        AND v.upc IS NOT NULL AND v.upc <> ''
@@ -331,7 +331,7 @@ export async function publishQbpSpecialOrdersJob(
          SELECT 1 FROM supplier_offers so_avail
          JOIN suppliers s_avail ON s_avail.id = so_avail.supplier_id
          WHERE so_avail.company_id = v.company_id AND so_avail.variant_id = v.id
-           AND s_avail.code IN ('QBP', 'JBI')
+           AND s_avail.code IN ('QBP', 'JBI', 'HLC', 'SPECIALIZED')
            AND so_avail.qty_available > $3
            AND so_avail.reported_at >= now() - ($4::int * interval '1 hour')
        )

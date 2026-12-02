@@ -190,7 +190,7 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
      JOIN suppliers s ON s.id = so.supplier_id
      WHERE l.company_id = $1 AND l.shop_domain = $2
        AND p.status <> 'hidden'
-       AND s.code IN ('QBP', 'JBI')
+       AND s.code IN ('QBP', 'JBI', 'HLC', 'SPECIALIZED')
        AND so.qty_available > $3
        AND so.reported_at >= now() - ($4::int * interval '1 hour')`,
     [companyId, shop, settings.availability.supplierSafetyQty, settings.availability.maxOfferAgeHours],

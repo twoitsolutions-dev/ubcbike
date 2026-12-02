@@ -836,8 +836,8 @@ export async function flushUpdateOnlyToShopify(
     const policyByProduct = new Map<string, { variantId: string; inventoryPolicy: 'DENY' | 'CONTINUE' }[]>();
     for (const raw of catRes.rows) {
       const item = rowToItem(raw as never);
-      const qbpJbiOffers = item.offers.filter((o) => o.supplierCode === 'QBP' || o.supplierCode === 'JBI');
-      const av = computeAvailability({ ...item, offers: qbpJbiOffers }, settings.availability);
+      const supplierOffers = item.offers.filter((o) => o.supplierCode === 'QBP' || o.supplierCode === 'JBI' || o.supplierCode === 'HLC' || o.supplierCode === 'SPECIALIZED');
+      const av = computeAvailability({ ...item, offers: supplierOffers }, settings.availability);
       const clickAndCollectOnly = item.brand.toLowerCase() === 'specialized' && item.category.toLowerCase().includes('bike');
       const policy: 'DENY' | 'CONTINUE' = av.shopify.inventoryPolicy === 'continue' ? 'CONTINUE' : 'DENY';
       for (const link of linksByVariant.get(item.id) ?? []) {

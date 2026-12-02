@@ -1,5 +1,6 @@
 import { h, mount } from '../ui/dom.js';
 import { card, pageHead, toast } from '../ui/components.js';
+import { settingsWorkspaceTabs } from './settings.js?v=91';
 
 function starsText(n) {
   const k = Math.max(1, Math.min(5, Math.round(Number(n) || 5)));
@@ -151,6 +152,7 @@ export async function renderReviews(ctx) {
   function draw() {
     mount(host,
       pageHead('Reviews & Social Proof', 'Automatic rotating Google Reviews (5 newest) + Judge.me product reviews.'),
+      settingsWorkspaceTabs('reviews'),
       renderAutoSyncCard(),
       renderLatestFiveCard(),
       renderJudgemeCard());

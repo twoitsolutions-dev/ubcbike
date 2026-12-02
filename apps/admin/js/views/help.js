@@ -1,5 +1,6 @@
 import { h, mount } from '../ui/dom.js';
 import { pageHead } from '../ui/components.js';
+import { settingsWorkspaceTabs } from './settings.js?v=91';
 
 const GUIDES = [
   {
@@ -75,6 +76,7 @@ export async function renderHelp(ctx) {
 
       mount(host,
         pageHead('Help & Guides', 'Choose a guide to launch the interactive walkthrough or open the printable PDF'),
+        settingsWorkspaceTabs('help'),
         grid,
         matchingCard,
         h('div.small.muted', { style: { textAlign: 'center', paddingTop: '8px' } },

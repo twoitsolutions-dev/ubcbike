@@ -1,5 +1,6 @@
 import { h, mount } from '../ui/dom.js';
 import { card, pageHead, toast } from '../ui/components.js';
+import { settingsWorkspaceTabs } from './settings.js?v=91';
 import { encodeMjpegAvi, encodeRgb24Avi, rgbaToBgr24BottomUp } from '../ui/avi-encoder.js?v=91';
 import { ICONS, drawIcon, iconEntrance } from './led-icons.js?v=91';
 
@@ -1333,6 +1334,7 @@ export async function renderLedSign(ctx) {
 
   return h('div.stack.led-root',
     pageHead('LED Sign Studio', 'Ads for the 214×112 street sign. Open a template, edit it, save it and download the .AVI.'),
+    settingsWorkspaceTabs('led'),
     card('1. Templates', h('div.stack-sm', listHost, listActions)),
     h('div.grid.grid-2',
       card('2. Edit template', h('div.stack-sm', tplBar, h('hr.led-sep'), slidesHost, editorHost)),

@@ -1,5 +1,6 @@
 import { h } from '../ui/dom.js';
 import { card, pageHead, toast } from '../ui/components.js';
+import { settingsWorkspaceTabs } from './settings.js?v=91';
 
 const VOICES = [
   ['en-US-AndrewMultilingualNeural', 'Andrew (English · Warm Male, Natural)'],
@@ -240,6 +241,7 @@ export async function renderPhoneVoice(ctx) {
 
   return h('div.stack',
     pageHead('Phone Greetings', 'Free voice generator ($0/mo) for the store phone system — holiday closures, Alafia hours, and custom notices.'),
+    settingsWorkspaceTabs('phone'),
     card('1. Quick Templates (click to load & edit)',
       h('div.row', { style: { flexWrap: 'wrap', gap: '8px' } }, presetBtns)),
     h('div.grid.grid-2',

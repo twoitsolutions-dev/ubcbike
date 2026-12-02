@@ -23,7 +23,8 @@ const NAV = [
       ['#/reports', 'Reports', 'clipboard'],
       ['#/promotions', 'Promotions', 'tag'],
       ['#/purchasing', 'Purchase Orders', 'clipboard'],
-      ['#/settings', 'Settings & Tools', 'settings', 'openErrors'],
+      ['#/settings', 'Settings & Tools', 'settings'],
+      ['#/integrations', 'Hub Admin', 'settings', 'openErrors'],
     ],
   },
 ];
@@ -32,9 +33,10 @@ function navParentFor(hash) {
   const path = (hash || '#/dashboard').split('?')[0];
   if (path.indexOf('#/inventory') === 0 || path.indexOf('#/pricing') === 0 || path.indexOf('#/lightspeed-sheet') === 0 || path.indexOf('#/products') === 0) return '#/products';
   if (path.indexOf('#/pipeline') === 0 || path.indexOf('#/suppliers') === 0) return '#/suppliers';
+  if (path.indexOf('#/integrations') === 0 || path.indexOf('#/activity') === 0) {
+    return (state.me && state.me.user && state.me.user.role === 'admin') ? '#/integrations' : '#/settings';
+  }
   if (
-    path.indexOf('#/integrations') === 0 ||
-    path.indexOf('#/activity') === 0 ||
     path.indexOf('#/settings') === 0 ||
     path.indexOf('#/led-sign') === 0 ||
     path.indexOf('#/phone-voice') === 0 ||
@@ -157,6 +159,10 @@ function roleLabel(r) {
 let renderSeq = 0;
 async function route() {
   if (!state.me) return;
+  const isHubAdmin = !!(state.me.user && state.me.user.role === 'admin');
+  window.__UBC_IS_HUB_ADMIN__ = isHubAdmin;
+  const hubAdminLink = document.querySelector('[data-nav="#/integrations"]');
+  if (hubAdminLink) hubAdminLink.style.display = isHubAdmin ? '' : 'none';
   const hash = location.hash || '#/dashboard';
   const m = matchRoute(hash);
   if (!m) { location.hash = '#/dashboard'; return; }

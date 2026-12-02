@@ -1,16 +1,19 @@
 import { h, mount } from '../ui/dom.js';
 import { card, confirmDialog, pageHead, sectionTabs, toast } from '../ui/components.js';
 
-export function settingsWorkspaceTabs(activeKey) {
-  return sectionTabs([
+export function settingsWorkspaceTabs(activeKey, isHubAdmin) {
+  const admin = typeof isHubAdmin === 'boolean' ? isHubAdmin : !!window.__UBC_IS_HUB_ADMIN__;
+  const tabs = [
     ['rules', 'Settings', '#/settings'],
-    ['connections', 'Connections', '#/integrations'],
-    ['activity', 'Activity & Logs', '#/activity'],
     ['led', 'LED Sign', '#/led-sign'],
     ['phone', 'Phone', '#/phone-voice'],
     ['reviews', 'Reviews', '#/reviews'],
     ['help', 'Help', '#/help'],
-  ], activeKey);
+  ];
+  if (admin) {
+    tabs.splice(1, 0, ['connections', 'Connections (Admin)', '#/integrations'], ['activity', 'Activity & Logs (Admin)', '#/activity']);
+  }
+  return sectionTabs(tabs, activeKey);
 }
 
 export async function renderSettings(ctx) {
@@ -309,13 +312,20 @@ export async function renderSettings(ctx) {
       demoTools);
   }
 
-  const SUB_TABS = [
+  const isHubAdmin = !!(ctx.me && ctx.me.user && ctx.me.user.role === 'admin');
+  const SUB_TABS = isHubAdmin ? [
     ['rules', 'Rules & Guardrails', renderRulesTab],
     ['branding', 'White-Label Branding', renderBrandingTab],
     ['account', 'Account & System', renderAccountTab],
+  ] : [
+    ['rules', 'Rules & Guardrails', renderRulesTab],
   ];
 
   const drawSubTabs = () => {
+    if (SUB_TABS.length <= 1) {
+      mount(subTabsHost);
+      return;
+    }
     mount(subTabsHost, h('div.rep-subtabs', SUB_TABS.map(([id, label]) =>
       h('button.rep-subtab', {
         type: 'button',
@@ -333,8 +343,8 @@ export async function renderSettings(ctx) {
   (SUB_TABS.find((t) => t[0] === activeSub) || SUB_TABS[0])[2]();
 
   return h('div.stack',
-    pageHead('Settings & Sync', canEdit ? 'Rules, dimensional shipping, white-label branding & connections' : 'Read-only — changing rules requires an owner/admin'),
-    settingsWorkspaceTabs('rules'),
+    pageHead('Settings & Tools', canEdit ? 'Pricing guardrails, availability & store tools' : 'Read-only — changing rules requires an owner/admin'),
+    settingsWorkspaceTabs('rules', isHubAdmin),
     subTabsHost,
     bodyHost);
 }

@@ -918,6 +918,7 @@ export async function renderReports(ctx) {
     };
     const labelFor = (code) => REASON_LABELS[code] || String(code || 'unknown').replace(/_/g, ' ');
 
+    let subTab = (held.total || 0) > 0 || (pm.total || 0) === 0 ? 'holds' : 'matches';
     let heldSearch = '';
     let heldReason = '';
     let heldCatalog = '';
@@ -928,98 +929,133 @@ export async function renderReports(ctx) {
     }
     const sortedHeldCats = Array.from(heldCatCounts.entries()).sort((a, b) => b[1] - a[1]);
 
+    const subTabsEl = h('div.rep-subtabs');
+    const viewHost = h('div.stack');
+
     const heldSearchInput = h('input.rep-search', {
       type: 'search',
       placeholder: 'Search title, SKU, brand, catalog, reason…',
-      oninput: (e) => { heldSearch = (e.target.value || '').trim().toLowerCase(); heldCard.redraw(); },
+      oninput: (e) => { heldSearch = (e.target.value || '').trim().toLowerCase(); drawSubView(); },
     });
-    const heldReasonSel = h('select.input', {
-      style: { width: 'auto', minWidth: '210px' },
-      onchange: (e) => { heldReason = e.target.value; heldCard.redraw(); },
-    }, [
-      h('option', { value: '' }, 'All hold reasons (' + (held.items || []).length + ')'),
-      ...(held.byReason || []).map((b) => h('option', { value: b.reason }, labelFor(b.reason) + ' (' + b.n + ')')),
-    ]);
     const heldCatSel = h('select.input', {
       style: { width: 'auto', minWidth: '175px' },
-      onchange: (e) => { heldCatalog = e.target.value; heldCard.redraw(); },
+      onchange: (e) => { heldCatalog = e.target.value; drawSubView(); },
     }, [
       h('option', { value: '' }, 'All catalogs (' + (held.items || []).length + ')'),
       ...sortedHeldCats.map(([c, n]) => h('option', { value: c }, c + ' (' + n + ')')),
     ]);
 
-    const heldCard = renderPaginatedCard({
-      title: 'Held for Review (Safety Rules)',
-      meta: (held.total || 0).toLocaleString('en-US') + ' staged items held · ' + dateTime(r.generatedAt),
-      defaultSort: { key: 'qty', dir: 'desc' },
-      toolbar: h('div.rep-filters', heldSearchInput, heldReasonSel, heldCatSel),
-      getRows: () => (held.items || []).filter((it) => {
-        if (heldReason && (it.reasons || []).indexOf(heldReason) === -1) return false;
-        if (heldCatalog) {
-          const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
-          if (srcs.indexOf(heldCatalog) === -1) return false;
-        }
-        if (!heldSearch) return true;
-        return (it.sku + ' ' + it.title + ' ' + it.brand + ' ' + (it.catalogLabel || '') + ' ' + (it.reasons || []).join(' ')).toLowerCase().includes(heldSearch);
-      }),
-      columns: [
-        { key: 'sku', label: 'SKU', sortValue: (it) => it.sku || '', render: (it) => h('code', it.sku || '—') },
-        { key: 'title', label: 'Item', cls: 'title-cell', sortValue: (it) => it.title || '', render: (it) => h('div', h('strong', it.title), it.brand ? h('div.small.muted', it.brand + ' · ' + it.stream) : null) },
-        {
-          key: 'catalog',
-          label: 'Catalog / Source',
-          sortValue: (it) => it.catalogLabel || 'Lightspeed POS',
-          render: (it) => {
-            const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
-            return h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } },
-              ...srcs.map((src) => h('span.badge', { class: src === 'Lightspeed POS' ? '' : 'ok' }, src)));
-          },
-        },
-        { key: 'reason', label: 'Why Held', sortValue: (it) => (it.reasons || [])[0] || '', render: (it) => h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } }, ...(it.reasons || []).map((rc) => h('span.badge.warn', labelFor(rc)))) },
-        { key: 'price', label: 'Price', num: true, sortValue: (it) => it.priceCents || 0, render: (it) => money(it.priceCents || 0) },
-        { key: 'cost', label: 'Cost', num: true, sortValue: (it) => it.costCents || 0, render: (it) => (it.costCents ? money(it.costCents) : h('span.muted', '—')) },
-        { key: 'map', label: 'MAP', num: true, sortValue: (it) => it.mapCents || 0, render: (it) => (it.mapCents ? money(it.mapCents) : h('span.muted', '—')) },
-        { key: 'qty', label: 'On Hand', num: true, sortValue: (it) => it.physicalQty || 0, render: (it) => String(it.physicalQty || 0) },
-      ],
-      empty: 'No held items match this filter.',
-      onCsv: (rows) => downloadCsv(
-        'ubc-held-for-review.csv',
-        ['SKU', 'Title', 'Brand', 'Catalog / Source', 'Stream', 'Reasons', 'Price ($)', 'Cost ($)', 'MAP ($)', 'On Hand'],
-        rows.map((it) => [it.sku, it.title, it.brand, it.catalogLabel || 'Lightspeed POS', it.stream, (it.reasons || []).join('; '), ((it.priceCents || 0) / 100).toFixed(2), it.costCents ? (it.costCents / 100).toFixed(2) : '', it.mapCents ? (it.mapCents / 100).toFixed(2) : '', it.physicalQty || 0]),
-      ),
-    });
-
     let pmSearch = '';
     const pmSearchInput = h('input.rep-search', {
       type: 'search',
       placeholder: 'Search Shopify title, barcode, Lightspeed SKU…',
-      oninput: (e) => { pmSearch = (e.target.value || '').trim().toLowerCase(); pmCard.redraw(); },
-    });
-    const pmCard = renderPaginatedCard({
-      title: 'Pending UPC Match Approvals',
-      meta: (pm.total || 0).toLocaleString('en-US') + ' waiting confirmation',
-      toolbar: h('div.rep-filters', pmSearchInput, h('a.btn.sm.primary', { href: '#/upc-matches' }, 'Review & Approve →')),
-      getRows: () => (pm.items || []).filter((it) => {
-        if (!pmSearch) return true;
-        return ((it.shopifyTitle || '') + ' ' + (it.barcode || '') + ' ' + (it.lsSku || '') + ' ' + (it.lsTitle || '') + ' ' + (it.reason || '')).toLowerCase().includes(pmSearch);
-      }),
-      columns: [
-        { key: 'kind', label: 'Type', sortValue: (it) => it.kind || '', render: (it) => h('span.badge', it.kind || 'add') },
-        { key: 'shopify', label: 'Shopify Product', cls: 'title-cell', sortValue: (it) => it.shopifyTitle || '', render: (it) => h('div', h('strong', it.shopifyTitle || '—'), it.barcode ? h('div.small.muted.mono', 'UPC: ' + it.barcode) : null) },
-        { key: 'ls', label: 'Matched Lightspeed Item', cls: 'title-cell', sortValue: (it) => it.lsTitle || '', render: (it) => h('div', h('strong', it.lsTitle || '—'), it.lsSku ? h('div.small.muted.mono', 'SKU: ' + it.lsSku) : null) },
-        { key: 'reason', label: 'Why Needs Approval', sortValue: (it) => it.reason || '', render: (it) => h('span.badge.warn', it.reason) },
-      ],
-      empty: 'No pending UPC match proposals.',
+      oninput: (e) => { pmSearch = (e.target.value || '').trim().toLowerCase(); drawSubView(); },
     });
 
-    const reasonKpis = (held.byReason || []).slice(0, 4).map((b) => kpiBox(labelFor(b.reason), b.n, 'warn'));
+    const drawSubTabs = () => {
+      mount(subTabsEl,
+        h('button.rep-subtab', {
+          type: 'button',
+          class: subTab === 'holds' ? 'on' : '',
+          onclick: () => { subTab = 'holds'; drawSubTabs(); drawSubView(); },
+        }, 'Safety Holds (' + (held.total || 0).toLocaleString('en-US') + ')'),
+        h('button.rep-subtab', {
+          type: 'button',
+          class: subTab === 'matches' ? 'on' : '',
+          onclick: () => { subTab = 'matches'; drawSubTabs(); drawSubView(); },
+        }, 'Pending UPC Matches (' + (pm.total || 0).toLocaleString('en-US') + ')'));
+    };
+
+    const drawSubView = () => {
+      if (subTab === 'matches') {
+        const pmCard = renderPaginatedCard({
+          title: 'Pending UPC Match Approvals',
+          meta: (pm.total || 0).toLocaleString('en-US') + ' waiting confirmation — bridged by SKU/MPN because Lightspeed lacks barcode',
+          toolbar: h('div.rep-filters', pmSearchInput, h('a.btn.sm.primary', { href: '#/upc-matches' }, 'Review & Approve →')),
+          getRows: () => (pm.items || []).filter((it) => {
+            if (!pmSearch) return true;
+            return ((it.shopifyTitle || '') + ' ' + (it.barcode || '') + ' ' + (it.lsSku || '') + ' ' + (it.lsTitle || '') + ' ' + (it.reason || '')).toLowerCase().includes(pmSearch);
+          }),
+          columns: [
+            { key: 'kind', label: 'Type', sortValue: (it) => it.kind || '', render: (it) => h('span.badge', it.kind || 'add') },
+            { key: 'shopify', label: 'Shopify Product', cls: 'title-cell', sortValue: (it) => it.shopifyTitle || '', render: (it) => h('div', h('strong', it.shopifyTitle || '—'), it.barcode ? h('div.small.muted.mono', 'UPC: ' + it.barcode) : null) },
+            { key: 'ls', label: 'Matched Lightspeed Item', cls: 'title-cell', sortValue: (it) => it.lsTitle || '', render: (it) => h('div', h('strong', it.lsTitle || '—'), it.lsSku ? h('div.small.muted.mono', 'SKU: ' + it.lsSku) : null) },
+            { key: 'reason', label: 'Why Needs Approval', sortValue: (it) => it.reason || '', render: (it) => h('span.badge.warn', it.reason) },
+          ],
+          empty: 'No pending UPC match proposals.',
+        });
+        mount(viewHost, pmCard.el);
+        return;
+      }
+
+      const reasonPills = h('div.row', { style: { flexWrap: 'wrap', gap: '6px' } },
+        h('button.rep-subtab', {
+          type: 'button',
+          class: heldReason === '' ? 'on' : '',
+          onclick: () => { heldReason = ''; drawSubView(); },
+        }, 'All (' + (held.items || []).length + ')'),
+        ...(held.byReason || []).map((b) => h('button.rep-subtab', {
+          type: 'button',
+          class: heldReason === b.reason ? 'on' : '',
+          onclick: () => { heldReason = b.reason; drawSubView(); },
+        }, labelFor(b.reason) + ' (' + b.n + ')')));
+
+      const heldCard = renderPaginatedCard({
+        title: 'Held for Review (Safety Rules)',
+        meta: (held.total || 0).toLocaleString('en-US') + ' held · ' + dateTime(r.generatedAt),
+        defaultSort: { key: 'qty', dir: 'desc' },
+        toolbar: h('div.stack', { style: { width: '100%', gap: '8px' } },
+          reasonPills,
+          h('div.rep-filters', heldSearchInput, heldCatSel)),
+        getRows: () => (held.items || []).filter((it) => {
+          if (heldReason && (it.reasons || []).indexOf(heldReason) === -1) return false;
+          if (heldCatalog) {
+            const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
+            if (srcs.indexOf(heldCatalog) === -1) return false;
+          }
+          if (!heldSearch) return true;
+          return (it.sku + ' ' + it.title + ' ' + it.brand + ' ' + (it.catalogLabel || '') + ' ' + (it.reasons || []).join(' ')).toLowerCase().includes(heldSearch);
+        }),
+        columns: [
+          { key: 'sku', label: 'SKU', sortValue: (it) => it.sku || '', render: (it) => h('code', it.sku || '—') },
+          { key: 'title', label: 'Item', cls: 'title-cell', sortValue: (it) => it.title || '', render: (it) => h('div', h('strong', it.title), it.brand ? h('div.small.muted', it.brand + ' · ' + it.stream) : null) },
+          {
+            key: 'catalog',
+            label: 'Catalog / Source',
+            sortValue: (it) => it.catalogLabel || 'Lightspeed POS',
+            render: (it) => {
+              const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
+              return h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } },
+                ...srcs.map((src) => h('span.badge', { class: src === 'Lightspeed POS' ? '' : 'ok' }, src)));
+            },
+          },
+          { key: 'reason', label: 'Why Held', sortValue: (it) => (it.reasons || [])[0] || '', render: (it) => h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } }, ...(it.reasons || []).map((rc) => h('span.badge.warn', labelFor(rc)))) },
+          { key: 'price', label: 'Price', num: true, sortValue: (it) => it.priceCents || 0, render: (it) => money(it.priceCents || 0) },
+          { key: 'cost', label: 'Cost', num: true, sortValue: (it) => it.costCents || 0, render: (it) => (it.costCents ? money(it.costCents) : h('span.muted', '—')) },
+          { key: 'map', label: 'MAP', num: true, sortValue: (it) => it.mapCents || 0, render: (it) => (it.mapCents ? money(it.mapCents) : h('span.muted', '—')) },
+          { key: 'qty', label: 'On Hand', num: true, sortValue: (it) => it.physicalQty || 0, render: (it) => String(it.physicalQty || 0) },
+        ],
+        empty: 'No held items match this filter.',
+        onCsv: (rows) => downloadCsv(
+          'ubc-held-for-review.csv',
+          ['SKU', 'Title', 'Brand', 'Catalog / Source', 'Stream', 'Reasons', 'Price ($)', 'Cost ($)', 'MAP ($)', 'On Hand'],
+          rows.map((it) => [it.sku, it.title, it.brand, it.catalogLabel || 'Lightspeed POS', it.stream, (it.reasons || []).join('; '), ((it.priceCents || 0) / 100).toFixed(2), it.costCents ? (it.costCents / 100).toFixed(2) : '', it.mapCents ? (it.mapCents / 100).toFixed(2) : '', it.physicalQty || 0]),
+        ),
+      });
+      mount(viewHost, heldCard.el);
+    };
+
+    drawSubTabs();
+    drawSubView();
+
+    const reasonKpis = (held.byReason || []).slice(0, 3).map((b) => kpiBox(labelFor(b.reason), b.n, 'warn'));
     mount(bodyHost,
       h('div.kpis.dash-kpis',
-        kpiBox('Held for Review', held.total || 0, held.total ? 'warn' : 'ok'),
+        kpiBox('Safety Holds', held.total || 0, held.total ? 'warn' : 'ok'),
         kpiBox('Pending UPC Matches', pm.total || 0, pm.total ? 'warn' : 'ok'),
         ...reasonKpis),
-      pmCard.el,
-      heldCard.el);
+      subTabsEl,
+      viewHost);
   }
 
   const refreshBtn = ctx.api.refreshSkuIndex && (!ctx.can || ctx.can('catalog.write'))

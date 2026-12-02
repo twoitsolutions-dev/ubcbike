@@ -109,8 +109,8 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
 };
 
 const TRIKE_NON_BIKE_RE = /\b(rack|adapter|kit|liner|basket|canopy|cover|tire|tube|saddle|seat|pedal|wheel|brake|hub|fender|chain|cable|support\s+bar)\b/i;
-const NON_BIKE_PART_RE = /\b(groupset|derailleur|shifter|cassette|chain|crankset|chainring|pedal|saddle|seatpost|handlebar|stem|grip|tape|brake|rotor|pad|caliper|lever|fork|shock|wheel|rim|hub|spoke|tire|tube|cable|housing|axle|skewer|headset|bearing|spacer|clamp|support\s+bar)\b/i;
-const NON_BIKE_ACC_RE = /\b(rack|basket|fender|bag|pannier|lock|light|bell|mirror|bottle|cage|pump|tool|stand|kickstand|cover|canopy|charger|mount|bracket|adapter|kit|liner)\b/i;
+const NON_BIKE_PART_RE = /\b(groupset|derailleur|shifter|cassette|chain|crankset|crank\s*arm|chainring|pedal|saddle|seatpost|handlebar|stem|grip|tape|brake|rotor|pad|caliper|lever|fork|shock|wheel|rim|hub|spoke|tire|tube|cable|housing|axle|skewer|headset|bearing|spacer|clamp|support\s+bar)\b/i;
+const NON_BIKE_ACC_RE = /\b(rack|ramp|basket|fender|bag|pannier|lock|light|bell|mirror|bottle|cage|pump|tool|stand|kickstand|cover|canopy|charger|mount|bracket|adapter|kit|liner)\b/i;
 
 export function deptTagsForProductType(productType: string, title?: string): string[] {
   const titleStr = String(title || '').trim();

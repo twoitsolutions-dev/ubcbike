@@ -40,7 +40,7 @@ export async function renderSuppliers(ctx) {
   return h('div.stack',
     pageHead('Vendor Catalogs', 'Universal bike-industry catalog translator (QBP, JBI, HLC, Specialized & custom CSV/TSV feeds). Matches strictly by UPC and shows Store ID + Vendor ID. Vendor quantities never mix with UBC physical stock.'),
     vendorCatalogTabs('catalogs'),
-    h('div.grid.grid-3', sup.suppliers.filter((s) => !(s.code === 'SPE' && (!s.health || s.health.status === 'not_connected') && !(s.offers > 0))).map((s) => {
+    h('div.grid.grid-3', sup.suppliers.filter((s) => !((s.code === 'SPE' || s.code === 'SPECIALIZED') && (!s.health || s.health.status !== 'connected') && !(s.offers > 0))).map((s) => {
       const hs = HEALTH[s.health && s.health.status] || ['Unknown', ''];
       return h('section.card', h('div.integration',
         h('div.head', h('div.logo', { style: { background: s.code === 'QBP' ? '#0e7490' : s.code === 'JBI' ? '#7c2d12' : '#991b1b' } }, s.code.slice(0, 3)),

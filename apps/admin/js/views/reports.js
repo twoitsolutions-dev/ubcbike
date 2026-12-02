@@ -21,16 +21,16 @@ function kpiBox(label, value, cls) {
 }
 
 export async function renderReports(ctx) {
-  const cache = { shopify: null, noUpc: null, unlinkedUpc: null, margin: null, held: null, sales: {}, aging: {} };
-  const rawTab = ctx.query.report || ctx.query.tab || 'matched';
+  const cache = { overview: null, shopify: null, noUpc: null, unlinkedUpc: null, margin: null, held: null, sales: {}, aging: {} };
+  const rawTab = ctx.query.report || ctx.query.tab || 'overview';
   const TAB_ALIAS = {
     catalog: 'collections',
     upc: 'unlinked_upc',
     no_upc: 'unlinked_upc',
   };
   let activeSub = TAB_ALIAS[rawTab] || rawTab;
-  const VALID_TABS = ['matched', 'held', 'unlinked_upc', 'photos', 'collections', 'margin', 'sales', 'aging'];
-  if (VALID_TABS.indexOf(activeSub) === -1) activeSub = 'matched';
+  const VALID_TABS = ['overview', 'matched', 'held', 'unlinked_upc', 'photos', 'collections', 'margin', 'sales', 'aging'];
+  if (VALID_TABS.indexOf(activeSub) === -1) activeSub = 'overview';
   let salesDays = ctx.query.days || '30';
   let agingDays = ctx.query.minDays !== undefined && ctx.query.minDays !== '' ? String(ctx.query.minDays) : '0';
   const tabsHost = h('div.rep-tabs');
@@ -38,6 +38,7 @@ export async function renderReports(ctx) {
   const bodyHost = h('div.stack.rep-body', loading('Loading report…'));
 
   const TABS = [
+    ['overview', 'Inventory & Sync'],
     ['matched', 'UPC Matches'],
     ['held', 'Held & Review'],
     ['unlinked_upc', 'Missing UPC & Not in Shopify'],
@@ -104,10 +105,180 @@ export async function renderReports(ctx) {
     return cache.aging[minDays];
   }
 
+  async function ensureOverview(refresh) {
+    if (!refresh && cache.overview) return cache.overview;
+    const [dash, sup, held] = await Promise.all([
+      ctx.api.dashboard(),
+      ctx.api.suppliers ? ctx.api.suppliers() : Promise.resolve({ suppliers: [] }),
+      ensureHeld(refresh).catch(() => null),
+    ]);
+    cache.overview = { dash: dash || {}, sup: sup || { suppliers: [] }, held: held || {} };
+    return cache.overview;
+  }
+
+  function renderOverviewReport(data) {
+    const dash = data.dash || {};
+    const sync = dash.shopifySync || {};
+    const counts = dash.counts || {};
+    const suppliers = Array.isArray(data.sup && data.sup.suppliers) ? data.sup.suppliers : (Array.isArray(data.sup) ? data.sup : []);
+    const heldObj = (data.held && data.held.held) || {};
+    const pmObj = (data.held && data.held.pendingMatches) || {};
+
+    const lsTotal = Number(sync.ls_items || 0);
+    const lsWithUpc = Number(sync.ls_with_upc || 0);
+    const lsInStock = Number(sync.in_stock || 0);
+    const lsInStockLinked = Number(sync.in_stock_linked || 0);
+    const lsLinkedTotal = Number(sync.linked_items || 0);
+    const lsLinkedVariants = Number(sync.linked_variants || 0);
+    const lsOutOfStockLinked = Math.max(0, lsLinkedTotal - lsInStockLinked);
+    const lsInStockMissing = Number(sync.in_stock_missing || 0);
+    const lsInStockNoUpc = Number(sync.in_stock_no_upc || 0);
+    const storeVariants = Number(sync.storeVariants || 0);
+
+    const vendorOffersTotal = suppliers.reduce((s, r) => s + Number(r.offers || 0), 0);
+    const vendorUnmatchedTotal = suppliers.reduce((s, r) => s + Number(r.unmatched || 0), 0);
+    const vendorMatchedTotal = Math.max(0, vendorOffersTotal - vendorUnmatchedTotal);
+    const unconnectedVendors = suppliers.filter((r) => r.status !== 'connected').map((r) => r.name || r.code);
+
+    const coverageRows = [
+      { metric: 'Lightspeed items WITH inventory (> 0) linked to Shopify', count: lsInStockLinked, notes: 'Out of ' + lsInStock.toLocaleString('en-US') + ' in-stock Lightspeed items' },
+      { metric: 'Lightspeed items WITHOUT inventory (= 0) linked to Shopify', count: lsOutOfStockLinked, notes: 'Linked to Shopify with 0 physical stock' },
+      { metric: 'Total Lightspeed items linked to Shopify (all stock levels)', count: lsLinkedTotal, notes: lsLinkedVariants.toLocaleString('en-US') + ' Shopify variants · ' + lsTotal.toLocaleString('en-US') + ' active Lightspeed items (' + lsWithUpc.toLocaleString('en-US') + ' with UPC)' },
+      { metric: 'Lightspeed in-stock items NOT in Shopify yet', count: lsInStockMissing + lsInStockNoUpc, notes: lsInStockMissing.toLocaleString('en-US') + ' with UPC not in Shopify · ' + lsInStockNoUpc.toLocaleString('en-US') + ' missing/invalid UPC' },
+      { metric: 'Total Vendor catalog items (individual part numbers)', count: vendorOffersTotal, notes: vendorMatchedTotal.toLocaleString('en-US') + ' matched · ' + vendorUnmatchedTotal.toLocaleString('en-US') + ' unmatched' },
+      { metric: 'Total Shopify catalog variants (all sources)', count: storeVariants, notes: 'Includes Workstand + Lightspeed-linked variants' },
+      { metric: 'Total UBC Hub consolidated items (all sources)', count: Number(counts.total || 0), notes: Number(counts.physical || 0).toLocaleString('en-US') + ' physical in stock · ' + Number(counts.virtualOnly || 0).toLocaleString('en-US') + ' vendor-only · ' + Number(counts.unavailable || 0).toLocaleString('en-US') + ' out of stock' },
+    ];
+
+    const coverageCard = card(
+      'Lightspeed ↔ Shopify & Catalog Coverage',
+      h('div.stack-sm',
+        h('div.rep-toolbar',
+          h('div.rep-toolbar-actions',
+            h('button.btn.sm', {
+              type: 'button',
+              onclick: () => downloadCsv(
+                'ubc-inventory-sync-overview.csv',
+                ['Metric', 'Count', 'Details'],
+                coverageRows.map((r) => [r.metric, r.count, r.notes]),
+              ),
+            }, 'CSV'),
+            h('button.btn.sm', {
+              type: 'button',
+              onclick: () => loadActive(true),
+              title: 'Refresh',
+            }, '↻'))),
+        dataTable(
+          [
+            { key: 'metric', label: 'Metric' },
+            { key: 'count', label: 'Count', render: (v) => h('strong', Number(v || 0).toLocaleString('en-US')) },
+            { key: 'notes', label: 'Details' },
+          ],
+          coverageRows,
+          { empty: 'No sync data available.' },
+        )),
+      { actions: h('span.small.muted', 'Live counts across Lightspeed POS, Vendors, Hub, and Shopify') },
+    );
+
+    const vendorRows = suppliers.map((s) => {
+      const offers = Number(s.offers || 0);
+      const unmatched = Number(s.unmatched || 0);
+      const matched = Math.max(0, offers - unmatched);
+      return {
+        vendor: (s.code || '') + (s.name ? ' — ' + s.name : ''),
+        status: s.status || 'unknown',
+        offers,
+        matched,
+        unmatched,
+        lastReport: s.last_report ? dateTime(s.last_report) : '—',
+      };
+    });
+
+    const vendorCard = card(
+      'Vendor Catalog Breakdown',
+      dataTable(
+        [
+          { key: 'vendor', label: 'Vendor' },
+          { key: 'status', label: 'Status' },
+          { key: 'offers', label: 'Total Part Numbers', render: (v) => Number(v || 0).toLocaleString('en-US') },
+          { key: 'matched', label: 'Matched', render: (v) => Number(v || 0).toLocaleString('en-US') },
+          { key: 'unmatched', label: 'Unmatched', render: (v) => Number(v || 0).toLocaleString('en-US') },
+          { key: 'lastReport', label: 'Last Feed' },
+        ],
+        vendorRows,
+        { empty: 'No suppliers configured.' },
+      ),
+      { actions: h('span.small.muted', 'Individual part numbers loaded from each distributor feed') },
+    );
+
+    const reasonItems = [
+      h('li',
+        h('strong', 'Update-only Shopify mode: '),
+        'The Hub only updates products that already exist in Shopify (it does not auto-create brand-new Shopify listings for unmatched vendor SKUs). Currently ',
+        h('strong', vendorUnmatchedTotal.toLocaleString('en-US')),
+        ' vendor part numbers are unmatched, ',
+        h('strong', Number(counts.pendingMatchReviews || 0).toLocaleString('en-US')),
+        ' are waiting in Match Review, and ',
+        h('strong', Number(pmObj.total || counts.upcReview || 0).toLocaleString('en-US')),
+        ' in UPC Matches.'),
+      h('li',
+        h('strong', 'Safety Holds (' + Number(heldObj.total || 0).toLocaleString('en-US') + ' items): '),
+        'Items are automatically held from publishing if their price would violate MAP or fall below minimum margin. ',
+        h('button.btn.sm', {
+          type: 'button',
+          style: 'margin-left:6px;',
+          onclick: () => {
+            activeSub = 'held';
+            drawTabs();
+            loadActive(false);
+          },
+        }, 'View Held & Review')),
+      h('li',
+        h('strong', 'Unlinked Lightspeed Stock (' + (lsInStockMissing + lsInStockNoUpc).toLocaleString('en-US') + ' items): '),
+        'Lightspeed items with physical stock that have no UPC or no matching product in Shopify yet. ',
+        h('button.btn.sm', {
+          type: 'button',
+          style: 'margin-left:6px;',
+          onclick: () => {
+            activeSub = 'unlinked_upc';
+            drawTabs();
+            loadActive(false);
+          },
+        }, 'View Missing UPC & Not in Shopify')),
+    ];
+    if (unconnectedVendors.length) {
+      reasonItems.push(h('li',
+        h('strong', 'Pending Vendor Connections: '),
+        unconnectedVendors.join(', ') + ' (not connected yet).'));
+    }
+
+    const whyCard = card(
+      'Why All In-Stock Vendor Items Are Not on the Website',
+      h('ul', { style: 'margin:0;padding-left:18px;display:grid;gap:8px;' }, reasonItems),
+      { actions: h('span.small.muted', 'Live blockers & filters controlling what appears on Shopify') },
+    );
+
+    mount(bodyHost,
+      h('div.kpis.dash-kpis',
+        kpiBox('LS In-Stock Linked', lsInStockLinked, 'ok'),
+        kpiBox('LS No-Stock Linked', lsOutOfStockLinked),
+        kpiBox('Total LS Linked', lsLinkedTotal, 'ok'),
+        kpiBox('Vendor Part Numbers', vendorOffersTotal),
+        kpiBox('Shopify Variants', storeVariants),
+        kpiBox('Hub Total Items', Number(counts.total || 0))),
+      coverageCard,
+      vendorCard,
+      whyCard);
+  }
+
   async function loadActive(refresh) {
     mount(bodyHost, loading('Loading report…'));
     try {
-      if (activeSub === 'collections') {
+      if (activeSub === 'overview') {
+        const r = await ensureOverview(refresh);
+        if (!ctx.isCurrent()) return;
+        renderOverviewReport(r);
+      } else if (activeSub === 'collections') {
         const r = await ensureShopify(refresh);
         if (!ctx.isCurrent()) return;
         renderCollectionsReport(r);

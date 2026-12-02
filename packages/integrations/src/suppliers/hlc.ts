@@ -281,29 +281,45 @@ export class HlcSupplierConnector implements SupplierConnector {
   }
 
   async fetchCatalog(cursor?: string): Promise<{ records: SupplierCatalogRecord[]; nextCursor: string | null }> {
-    const page = Math.max(1, Number(cursor ?? '1') || 1);
-    const pageSize = 500;
+    const startIndex = Math.max(1, Number(cursor ?? '1') || 1);
+    const pageSize = 200;
     const { data, headers } = await this.request<HlcProduct[]>(
-      `/Catalog/Products?pageStartIndex=${page}&pageSize=${pageSize}&status=7`,
+      `/Catalog/Products?pageStartIndex=${startIndex}&pageSize=${pageSize}&status=7`,
     );
     const products = Array.isArray(data) ? data : [];
     const records = products.flatMap(mapProductToRecords);
 
     const xPag = headers.get('x-pagination');
     let hasNext = products.length >= pageSize;
+    let nextCursorFromLink: string | null = null;
     if (xPag) {
       try {
-        const meta = JSON.parse(xPag) as { HasNext?: boolean; CurrentPage?: number; TotalPages?: number };
-        if (typeof meta.HasNext === 'boolean') hasNext = meta.HasNext;
-        else if (typeof meta.CurrentPage === 'number' && typeof meta.TotalPages === 'number') {
-          hasNext = meta.CurrentPage < meta.TotalPages;
+        const meta = JSON.parse(xPag) as Record<string, unknown>;
+        const metaHasNext = meta.HasNext ?? meta.hasNext;
+        const metaNextLink = meta.NextPageLink ?? meta.nextPageLink;
+        const metaCurPage = meta.CurrentPage ?? meta.currentPage;
+        const metaTotalPages = meta.TotalPages ?? meta.totalPages;
+        const metaTotalCount = meta.TotalCount ?? meta.totalCount;
+        if (typeof metaNextLink === 'string' && metaNextLink.trim()) {
+          hasNext = true;
+          const m = metaNextLink.match(/pageStartIndex=(\d+)/i);
+          if (m) nextCursorFromLink = m[1]!;
+        } else if (typeof metaHasNext === 'boolean') {
+          hasNext = metaHasNext;
+        } else if (typeof metaCurPage === 'number' && typeof metaTotalPages === 'number') {
+          hasNext = metaCurPage < metaTotalPages;
+        } else if (typeof metaTotalCount === 'number') {
+          hasNext = startIndex + products.length - 1 < metaTotalCount;
         }
       } catch {
         // Ignore malformed pagination header and fall back to page size check.
       }
     }
 
-    return { records, nextCursor: hasNext ? String(page + 1) : null };
+    const nextCursor = hasNext && products.length > 0
+      ? (nextCursorFromLink ?? String(startIndex + products.length))
+      : null;
+    return { records, nextCursor };
   }
 
   async checkAvailability(skus: string[]): Promise<AvailabilityQuote[]> {

@@ -690,8 +690,8 @@ export async function syncFromLightspeedJob(
     return { status: 'awaiting_oauth_credentials', missing, seen: 0 };
   }
 
-  const connRow = await ctx.pool.query<{ sync_cursor: string | null }>(
-    `SELECT sync_cursor FROM integration_connections WHERE company_id = $1 AND system = 'lightspeed_r'`,
+  const connRow = await ctx.pool.query<{ sync_cursor: string | null; last_synced_at: Date | null }>(
+    `SELECT sync_cursor, last_synced_at FROM integration_connections WHERE company_id = $1 AND system = 'lightspeed_r'`,
     [companyId],
   );
   const sinceCursor = opts.full ? undefined : (connRow.rows[0]?.sync_cursor ?? undefined);
@@ -700,10 +700,12 @@ export async function syncFromLightspeedJob(
   let createdVariants = 0;
   let updatedVariants = 0;
   let stagedForShopify = 0;
+  let shopChangedSynced = 0;
   let latestCursor = sinceCursor ?? null;
   let buffer: LsItem[] = [];
+  const seenItemIds = new Set<string>();
 
-  const flushBuffer = async () => {
+  const flushBuffer = async (advanceCursor = true) => {
     if (!buffer.length) return;
     const batch = buffer;
     buffer = [];
@@ -712,21 +714,60 @@ export async function syncFromLightspeedJob(
     createdVariants += r.createdVariants;
     updatedVariants += r.updatedVariants;
     stagedForShopify += r.stagedForShopify;
-    if (r.latestTimestamp && (!latestCursor || r.latestTimestamp > latestCursor)) {
+    if (advanceCursor && r.latestTimestamp && (!latestCursor || r.latestTimestamp > latestCursor)) {
       latestCursor = r.latestTimestamp;
     }
     if (jobId) {
-      await setProgress(ctx.pool, jobId, { seen, createdVariants, updatedVariants, stagedForShopify, latestCursor });
+      await setProgress(ctx.pool, jobId, { seen, createdVariants, updatedVariants, stagedForShopify, shopChangedSynced, latestCursor });
     }
   };
 
   for await (const page of ls.iterateItems(sinceCursor)) {
+    for (const it of page) {
+      if (it.itemID) seenItemIds.add(String(it.itemID));
+    }
     buffer.push(...page);
     if (buffer.length >= 500) {
-      await flushBuffer();
+      await flushBuffer(true);
     }
   }
-  await flushBuffer();
+  await flushBuffer(true);
+
+  // Also catch inventory-only changes (manual adjustments, sales, transfers) where Lightspeed updates
+  // `ItemShop.timeStamp` without bumping `Item.timeStamp`.
+  if (sinceCursor && typeof ls.iterateItemShopChangedItemIds === 'function' && typeof ls.iterateItemsByIds === 'function') {
+    const lastSynced = connRow.rows[0]?.last_synced_at;
+    const sinceShopCursor = lastSynced
+      ? new Date(lastSynced.getTime() - 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, '+00:00')
+      : sinceCursor;
+    try {
+      const missingIds: string[] = [];
+      for await (const ids of ls.iterateItemShopChangedItemIds(sinceShopCursor)) {
+        for (const id of ids) {
+          if (id && !seenItemIds.has(id)) {
+            seenItemIds.add(id);
+            missingIds.push(id);
+          }
+        }
+      }
+      if (missingIds.length > 0) {
+        for await (const page of ls.iterateItemsByIds(missingIds)) {
+          shopChangedSynced += page.length;
+          buffer.push(...page);
+          if (buffer.length >= 500) {
+            await flushBuffer(false);
+          }
+        }
+        await flushBuffer(false);
+      }
+    } catch (err) {
+      await audit(ctx.pool, {
+        companyId,
+        action: 'lightspeed.itemshop_delta_warning',
+        detail: { error: err instanceof Error ? err.message : String(err), sinceShopCursor },
+      });
+    }
+  }
 
   // Remove/hide any Lightspeed items archived since last sync so archived items never stay in the Hub.
   if (sinceCursor && typeof ls.iterateArchivedIds === 'function') {
@@ -790,7 +831,7 @@ export async function syncFromLightspeedJob(
     });
   }
 
-  const summary = { status: 'synced', seen, createdVariants, updatedVariants, stagedForShopify, latestCursor };
+  const summary = { status: 'synced', seen, createdVariants, updatedVariants, stagedForShopify, shopChangedSynced, latestCursor };
   await audit(ctx.pool, { companyId, action: 'lightspeed.catalog_synced', detail: summary });
   return summary;
 }

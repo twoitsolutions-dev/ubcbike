@@ -390,6 +390,16 @@ export async function runPipelineWatchdogAndSchedules(ctx: AppContext, now: Date
           idempotencyKey: `sched:lightspeed:catalog:${lsBucket}`,
         });
         if (j1.created) jobsScheduled++;
+
+        // Daily full Lightspeed catalog safety-net sync (catches any historical or silent drift).
+        const lsDayBucket = Math.floor(now.getTime() / (24 * 60 * 60_000));
+        const jFull = await enqueue(ctx.pool, {
+          companyId: comp.id,
+          type: 'lightspeed.sync_catalog',
+          payload: { full: true },
+          idempotencyKey: `sched:lightspeed:full:${lsDayBucket}`,
+        });
+        if (jFull.created) jobsScheduled++;
       }
 
       // update_only store: every 10 min re-check that nobody (e.g. Workstand) overwrote the Lightspeed prices/stock,

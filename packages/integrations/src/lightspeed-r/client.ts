@@ -349,6 +349,46 @@ export class LightspeedRClient {
     }
   }
 
+  /**
+   * Iterate Lightspeed `itemID`s whose `ItemShop` row (`qoh`, `reorderPoint`, etc.) changed
+   * since `sinceTimestamp`. Lightspeed R-Series updates `ItemShop.timeStamp` on manual stock
+   * adjustments, sales, and transfers without always bumping `Item.timeStamp`.
+   */
+  async *iterateItemShopChangedItemIds(sinceTimestamp: string): AsyncGenerator<string[]> {
+    const params = new URLSearchParams({
+      timeStamp: `>,${sinceTimestamp}`,
+      limit: '100',
+    });
+    let next: string | null = `/ItemShop.json?${params.toString()}`;
+    while (next) {
+      type ShopRow = { itemID?: string };
+      type Page = { '@attributes'?: { next?: string }; ItemShop?: ShopRow | ShopRow[] };
+      const page: Page = await this.get<Page>(next);
+      const rows = page.ItemShop ? (Array.isArray(page.ItemShop) ? page.ItemShop : [page.ItemShop]) : [];
+      const ids = rows.map((r) => String(r.itemID ?? '')).filter(Boolean);
+      if (ids.length) yield ids;
+      next = page['@attributes']?.next || null;
+    }
+  }
+
+  /** Fetch full `LsItem` records (with `ItemShops`, `Category`, `Manufacturer`, `ItemAttributes`) by `itemID` list. */
+  async *iterateItemsByIds(itemIds: string[]): AsyncGenerator<LsItem[]> {
+    const cleanIds = Array.from(new Set(itemIds.map((id) => String(id).trim()).filter(Boolean)));
+    for (let i = 0; i < cleanIds.length; i += 80) {
+      const chunk = cleanIds.slice(i, i + 80);
+      const params = new URLSearchParams({
+        archived: 'false',
+        itemID: `IN,[${chunk.join(',')}]`,
+        load_relations: '["ItemShops","Category","Manufacturer","ItemAttributes"]',
+        limit: '100',
+      });
+      type Page = { Item?: LsItem | LsItem[] };
+      const page: Page = await this.get<Page>(`/Item.json?${params.toString()}`);
+      const items = page.Item ? (Array.isArray(page.Item) ? page.Item : [page.Item]) : [];
+      if (items.length) yield items;
+    }
+  }
+
   /** Iterate archived Item IDs (sinceTimestamp optional) so items archived in Lightspeed can be removed/hidden from the Hub. */
   async *iterateArchivedIds(sinceTimestamp?: string): AsyncGenerator<string[]> {
     // R-Series `archived=true` includes active items too; `archived=only` returns ONLY archived items.

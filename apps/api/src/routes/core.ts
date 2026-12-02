@@ -936,11 +936,13 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
       ctx.pool.query<{
         id: number; stream: string; hold_reasons: unknown; updated_at: string;
         title: string; brand: string; sku: string;
-        price_cents: number; cost_cents: number | null; map_cents: number | null; physical_qty: number;
+        price_cents: number; cost_cents: number | null; map_cents: number | null; supplier_map_cents: number | null; physical_qty: number;
         suppliers: string[] | null;
       }>(
         `SELECT oss.id, oss.stream, oss.hold_reasons, oss.updated_at,
                 c.title, c.brand, c.sku, c.price_cents, c.cost_cents, c.map_cents, c.physical_qty,
+                (SELECT max(so.map_cents)::int FROM supplier_offers so
+                 WHERE so.company_id = oss.company_id AND so.variant_id = oss.variant_id AND so.map_cents > 0) AS supplier_map_cents,
                 (SELECT array_agg(DISTINCT s.code ORDER BY s.code) FILTER (WHERE s.code IS NOT NULL)
                  FROM supplier_offers so
                  JOIN suppliers s ON s.id = so.supplier_id
@@ -998,7 +1000,9 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
             sku: r.sku,
             priceCents: r.price_cents,
             costCents: r.cost_cents,
-            mapCents: r.map_cents,
+            mapCents: r.map_cents || r.supplier_map_cents,
+            supplierMapCents: r.supplier_map_cents,
+            mapFromSupplier: !(r.map_cents && r.map_cents > 0) && Boolean(r.supplier_map_cents && r.supplier_map_cents > 0),
             physicalQty: r.physical_qty,
             catalogSources,
             catalogLabel: catalogSources.join(' + '),

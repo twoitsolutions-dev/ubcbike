@@ -1032,8 +1032,24 @@ export async function renderReports(ctx) {
           { key: 'reason', label: 'Why Held', sortValue: (it) => (it.reasons || [])[0] || '', render: (it) => h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } }, ...(it.reasons || []).map((rc) => h('span.badge.warn', labelFor(rc)))) },
           { key: 'price', label: 'Price', num: true, sortValue: (it) => it.priceCents || 0, render: (it) => money(it.priceCents || 0) },
           { key: 'cost', label: 'Cost', num: true, sortValue: (it) => it.costCents || 0, render: (it) => (it.costCents ? money(it.costCents) : h('span.muted', '—')) },
-          { key: 'map', label: 'MAP', num: true, sortValue: (it) => it.mapCents || 0, render: (it) => (it.mapCents ? money(it.mapCents) : h('span.muted', '—')) },
+          {
+            key: 'map',
+            label: 'MAP',
+            num: true,
+            sortValue: (it) => it.mapCents || 0,
+            render: (it) => (it.mapCents
+              ? h('div', money(it.mapCents), it.mapFromSupplier ? h('div.small.muted', 'Supplier MAP') : null)
+              : h('span.muted', '—')),
+          },
           { key: 'qty', label: 'On Hand', num: true, sortValue: (it) => it.physicalQty || 0, render: (it) => String(it.physicalQty || 0) },
+          {
+            key: 'act',
+            label: '',
+            sortable: false,
+            render: (it) => (it.sku
+              ? h('a.btn.sm', { href: '#/lightspeed-sheet?q=' + encodeURIComponent(it.sku) }, 'Edit Price →')
+              : null),
+          },
         ],
         empty: 'No held items match this filter.',
         onCsv: (rows) => downloadCsv(

@@ -920,9 +920,17 @@ export async function renderReports(ctx) {
 
     let heldSearch = '';
     let heldReason = '';
+    let heldCatalog = '';
+    const heldCatCounts = new Map();
+    for (const it of held.items || []) {
+      const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
+      for (const s of srcs) heldCatCounts.set(s, (heldCatCounts.get(s) || 0) + 1);
+    }
+    const sortedHeldCats = Array.from(heldCatCounts.entries()).sort((a, b) => b[1] - a[1]);
+
     const heldSearchInput = h('input.rep-search', {
       type: 'search',
-      placeholder: 'Search title, SKU, brand, reason…',
+      placeholder: 'Search title, SKU, brand, catalog, reason…',
       oninput: (e) => { heldSearch = (e.target.value || '').trim().toLowerCase(); heldCard.redraw(); },
     });
     const heldReasonSel = h('select.input', {
@@ -932,20 +940,41 @@ export async function renderReports(ctx) {
       h('option', { value: '' }, 'All hold reasons (' + (held.items || []).length + ')'),
       ...(held.byReason || []).map((b) => h('option', { value: b.reason }, labelFor(b.reason) + ' (' + b.n + ')')),
     ]);
+    const heldCatSel = h('select.input', {
+      style: { width: 'auto', minWidth: '175px' },
+      onchange: (e) => { heldCatalog = e.target.value; heldCard.redraw(); },
+    }, [
+      h('option', { value: '' }, 'All catalogs (' + (held.items || []).length + ')'),
+      ...sortedHeldCats.map(([c, n]) => h('option', { value: c }, c + ' (' + n + ')')),
+    ]);
 
     const heldCard = renderPaginatedCard({
       title: 'Held for Review (Safety Rules)',
       meta: (held.total || 0).toLocaleString('en-US') + ' staged items held · ' + dateTime(r.generatedAt),
       defaultSort: { key: 'qty', dir: 'desc' },
-      toolbar: h('div.rep-filters', heldSearchInput, heldReasonSel),
+      toolbar: h('div.rep-filters', heldSearchInput, heldReasonSel, heldCatSel),
       getRows: () => (held.items || []).filter((it) => {
         if (heldReason && (it.reasons || []).indexOf(heldReason) === -1) return false;
+        if (heldCatalog) {
+          const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
+          if (srcs.indexOf(heldCatalog) === -1) return false;
+        }
         if (!heldSearch) return true;
-        return (it.sku + ' ' + it.title + ' ' + it.brand + ' ' + (it.reasons || []).join(' ')).toLowerCase().includes(heldSearch);
+        return (it.sku + ' ' + it.title + ' ' + it.brand + ' ' + (it.catalogLabel || '') + ' ' + (it.reasons || []).join(' ')).toLowerCase().includes(heldSearch);
       }),
       columns: [
         { key: 'sku', label: 'SKU', sortValue: (it) => it.sku || '', render: (it) => h('code', it.sku || '—') },
         { key: 'title', label: 'Item', cls: 'title-cell', sortValue: (it) => it.title || '', render: (it) => h('div', h('strong', it.title), it.brand ? h('div.small.muted', it.brand + ' · ' + it.stream) : null) },
+        {
+          key: 'catalog',
+          label: 'Catalog / Source',
+          sortValue: (it) => it.catalogLabel || 'Lightspeed POS',
+          render: (it) => {
+            const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length ? it.catalogSources : ['Lightspeed POS'];
+            return h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } },
+              ...srcs.map((src) => h('span.badge', { class: src === 'Lightspeed POS' ? '' : 'ok' }, src)));
+          },
+        },
         { key: 'reason', label: 'Why Held', sortValue: (it) => (it.reasons || [])[0] || '', render: (it) => h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } }, ...(it.reasons || []).map((rc) => h('span.badge.warn', labelFor(rc)))) },
         { key: 'price', label: 'Price', num: true, sortValue: (it) => it.priceCents || 0, render: (it) => money(it.priceCents || 0) },
         { key: 'cost', label: 'Cost', num: true, sortValue: (it) => it.costCents || 0, render: (it) => (it.costCents ? money(it.costCents) : h('span.muted', '—')) },
@@ -955,8 +984,8 @@ export async function renderReports(ctx) {
       empty: 'No held items match this filter.',
       onCsv: (rows) => downloadCsv(
         'ubc-held-for-review.csv',
-        ['SKU', 'Title', 'Brand', 'Stream', 'Reasons', 'Price ($)', 'Cost ($)', 'MAP ($)', 'On Hand'],
-        rows.map((it) => [it.sku, it.title, it.brand, it.stream, (it.reasons || []).join('; '), ((it.priceCents || 0) / 100).toFixed(2), it.costCents ? (it.costCents / 100).toFixed(2) : '', it.mapCents ? (it.mapCents / 100).toFixed(2) : '', it.physicalQty || 0]),
+        ['SKU', 'Title', 'Brand', 'Catalog / Source', 'Stream', 'Reasons', 'Price ($)', 'Cost ($)', 'MAP ($)', 'On Hand'],
+        rows.map((it) => [it.sku, it.title, it.brand, it.catalogLabel || 'Lightspeed POS', it.stream, (it.reasons || []).join('; '), ((it.priceCents || 0) / 100).toFixed(2), it.costCents ? (it.costCents / 100).toFixed(2) : '', it.mapCents ? (it.mapCents / 100).toFixed(2) : '', it.physicalQty || 0]),
       ),
     });
 

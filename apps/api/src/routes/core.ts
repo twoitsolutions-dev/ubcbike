@@ -937,9 +937,14 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
         id: number; stream: string; hold_reasons: unknown; updated_at: string;
         title: string; brand: string; sku: string;
         price_cents: number; cost_cents: number | null; map_cents: number | null; physical_qty: number;
+        suppliers: string[] | null;
       }>(
         `SELECT oss.id, oss.stream, oss.hold_reasons, oss.updated_at,
-                c.title, c.brand, c.sku, c.price_cents, c.cost_cents, c.map_cents, c.physical_qty
+                c.title, c.brand, c.sku, c.price_cents, c.cost_cents, c.map_cents, c.physical_qty,
+                (SELECT array_agg(DISTINCT s.code ORDER BY s.code) FILTER (WHERE s.code IS NOT NULL)
+                 FROM supplier_offers so
+                 JOIN suppliers s ON s.id = so.supplier_id
+                 WHERE so.company_id = oss.company_id AND so.variant_id = oss.variant_id) AS suppliers
          FROM outbound_sync_staging oss
          JOIN catalog_items c ON c.id = oss.variant_id AND c.company_id = oss.company_id
          WHERE oss.company_id = $1 AND oss.decision = 'held_for_review'
@@ -976,19 +981,29 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
       held: {
         total: heldRows.rows.length,
         byReason: holdReasonRows.rows,
-        items: heldRows.rows.map((r) => ({
-          id: r.id,
-          stream: r.stream,
-          reasons: Array.isArray(r.hold_reasons) ? r.hold_reasons : [],
-          updatedAt: r.updated_at,
-          title: r.title,
-          brand: r.brand,
-          sku: r.sku,
-          priceCents: r.price_cents,
-          costCents: r.cost_cents,
-          mapCents: r.map_cents,
-          physicalQty: r.physical_qty,
-        })),
+        items: heldRows.rows.map((r) => {
+          const sups = Array.isArray(r.suppliers) ? r.suppliers : [];
+          const catalogSources: string[] = [];
+          if (r.physical_qty > 0 || sups.length === 0) catalogSources.push('Lightspeed POS');
+          for (const sc of sups) {
+            if (!catalogSources.includes(sc)) catalogSources.push(sc);
+          }
+          return {
+            id: r.id,
+            stream: r.stream,
+            reasons: Array.isArray(r.hold_reasons) ? r.hold_reasons : [],
+            updatedAt: r.updated_at,
+            title: r.title,
+            brand: r.brand,
+            sku: r.sku,
+            priceCents: r.price_cents,
+            costCents: r.cost_cents,
+            mapCents: r.map_cents,
+            physicalQty: r.physical_qty,
+            catalogSources,
+            catalogLabel: catalogSources.join(' + '),
+          };
+        }),
       },
       pendingMatches: {
         total: pendingUpcSummaryRows.rows.reduce((s, r) => s + r.n, 0),

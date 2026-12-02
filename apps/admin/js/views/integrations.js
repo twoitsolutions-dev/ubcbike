@@ -307,8 +307,9 @@ export async function renderIntegrations(ctx) {
         ? h('a.btn.sm.ghost', { href: shTele.storeUrl, target: '_blank', rel: 'noopener' }, 'Open Storefront ↗')
         : h('a.btn.sm.ghost', { href: '#/upc-review' }, 'UPC Matches →')));
 
-  // ---------- Distributor Cards (QBP, JBI, Specialized) ----------
-  const supplierKeys = ['qbp', 'jbi', 'specialized'];
+  // ---------- Distributor Cards (QBP, JBI, and Specialized when connected) ----------
+  const spzConnected = (bySystem.specialized && bySystem.specialized.status === 'connected') || (supByCode.spe && supByCode.spe.offers > 0);
+  const supplierKeys = spzConnected ? ['qbp', 'jbi', 'specialized'] : ['qbp', 'jbi'];
   const supplierCards = supplierKeys.map((sysKey) => {
     const raw = bySystem[sysKey] || { system: sysKey, status: 'not_connected', detail: '', missing: [] };
     const meta = SUPPLIER_META[sysKey];
@@ -520,7 +521,7 @@ export async function renderIntegrations(ctx) {
         simpleVendor('QBP', 'qbp', 'Quality Bicycle Products', 'Parts, tires & accessories'),
         simpleVendor('JBI', 'jbi', 'J&B Importers', 'Parts, consumables & FTP feed'),
         simpleVendor('HLC', 'qbp', 'Hawley-Lambert (HLC)', 'Parts, components & accessories'),
-        simpleVendor('SPZ', 'spz', 'Specialized', 'Bikes & gear via Workstand')),
+        spzConnected ? simpleVendor('SPE', 'spz', 'Specialized', 'Authorized B2B catalog') : null),
       card('Recent Sync Activity', activityBody, { flush: !!(liveRows.length || demoRows.length) }));
   }
 

@@ -656,8 +656,39 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
     const byType = new Map<string, number>();
     let inDeptCount = 0;
     let outsideAllCount = 0;
+
+    const noPhotoSourceByPid = new Map<string, { suppliers: string[]; hasLightspeed: boolean }>();
+    if (missingPhotoRaw.length > 0) {
+      const noPhotoPids = missingPhotoRaw.map((p) => p.id);
+      const srcRows = await ctx.pool.query<{ pid: string; suppliers: string[] | null; has_ls: boolean }>(
+        `SELECT l.shopify_product_id AS pid,
+                array_agg(DISTINCT s.code ORDER BY s.code) FILTER (WHERE s.code IS NOT NULL) AS suppliers,
+                bool_or(COALESCE(il.on_hand, 0) > 0) AS has_ls
+         FROM shopify_variant_links l
+         LEFT JOIN inventory_levels il ON il.variant_id = l.variant_id
+         LEFT JOIN supplier_offers so ON so.variant_id = l.variant_id AND so.company_id = l.company_id
+         LEFT JOIN suppliers s ON s.id = so.supplier_id
+         WHERE l.company_id = $1 AND l.shopify_product_id = ANY($2::text[])
+         GROUP BY l.shopify_product_id`,
+        [companyId, noPhotoPids],
+      );
+      for (const r of srcRows.rows) {
+        noPhotoSourceByPid.set(r.pid, {
+          suppliers: Array.isArray(r.suppliers) ? r.suppliers : [],
+          hasLightspeed: Boolean(r.has_ls),
+        });
+      }
+    }
+
     const noPhotoItems = missingPhotoRaw.map((p) => {
       const numericId = p.id.split('/').pop() || '';
+      const src = noPhotoSourceByPid.get(p.id);
+      const sources: string[] = [];
+      if (src?.hasLightspeed || p.totalInventory > 0) sources.push('Lightspeed POS');
+      for (const sc of src?.suppliers ?? []) {
+        if (!sources.includes(sc)) sources.push(sc);
+      }
+      if (sources.length === 0) sources.push('Workstand / Shopify');
       return {
         id: p.id,
         numericId,
@@ -667,6 +698,8 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
         productType: (p.productType || '').trim() || '(empty)',
         totalInventory: p.totalInventory,
         status: p.status,
+        catalogSources: sources,
+        catalogLabel: sources.join(' + '),
       };
     });
 

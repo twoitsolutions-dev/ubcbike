@@ -312,18 +312,43 @@ export async function renderReports(ctx) {
     const items = r.noPhotoItems || [];
     const total = (r.summary && r.summary.totalActiveInStock) || 0;
     let q = '';
+    let catalogFilter = '';
+
+    const catCounts = new Map();
+    for (const it of items) {
+      const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length
+        ? it.catalogSources
+        : [it.catalogLabel || 'Workstand / Shopify'];
+      for (const s of srcs) catCounts.set(s, (catCounts.get(s) || 0) + 1);
+    }
+    const sortedCats = Array.from(catCounts.entries()).sort((a, b) => b[1] - a[1]);
 
     const searchInput = h('input.rep-search', {
       type: 'search',
-      placeholder: 'Search title, brand, type…',
+      placeholder: 'Search title, brand, type, catalog…',
       oninput: (e) => { q = (e.target.value || '').trim().toLowerCase(); list.redraw(); },
     });
+
+    const catSel = h('select.input', {
+      style: { width: 'auto', minWidth: '190px' },
+      onchange: (e) => { catalogFilter = e.target.value; list.redraw(); },
+    }, [
+      h('option', { value: '' }, 'All catalogs (' + items.length + ')'),
+      ...sortedCats.map(([c, n]) => h('option', { value: c }, c + ' (' + n + ')')),
+    ]);
 
     const list = renderPaginatedCard({
       title: 'Shopify products missing photos',
       meta: items.length.toLocaleString('en-US') + ' total',
-      toolbar: h('div.rep-filters', searchInput),
-      getRows: () => (!q ? items : items.filter((it) => (it.title + ' ' + it.vendor + ' ' + it.productType).toLowerCase().includes(q))),
+      toolbar: h('div.rep-filters', searchInput, catSel),
+      getRows: () => items.filter((it) => {
+        if (catalogFilter) {
+          const srcs = Array.isArray(it.catalogSources) ? it.catalogSources : [it.catalogLabel || 'Workstand / Shopify'];
+          if (srcs.indexOf(catalogFilter) === -1) return false;
+        }
+        if (!q) return true;
+        return (it.title + ' ' + it.vendor + ' ' + it.productType + ' ' + (it.catalogLabel || '')).toLowerCase().includes(q);
+      }),
       columns: [
         {
           key: 'title',
@@ -333,21 +358,40 @@ export async function renderReports(ctx) {
             it.adminUrl ? h('a', { href: it.adminUrl, target: '_blank', rel: 'noopener' }, h('strong', it.title)) : h('strong', it.title),
             h('div.sku', (it.vendor || '—') + ' · ' + (it.productType || '—'))),
         },
+        {
+          key: 'catalog',
+          label: 'Catalog / Source',
+          sortValue: (it) => it.catalogLabel || '',
+          render: (it) => {
+            const srcs = Array.isArray(it.catalogSources) && it.catalogSources.length
+              ? it.catalogSources
+              : [it.catalogLabel || 'Workstand / Shopify'];
+            return h('div.row', { style: { flexWrap: 'wrap', gap: '4px' } },
+              ...srcs.map((s) => h('span.badge', { class: s === 'Workstand / Shopify' ? '' : 'ok' }, s)));
+          },
+        },
+        {
+          key: 'status',
+          label: 'Status',
+          sortValue: (it) => it.status || '',
+          render: (it) => h('span.badge', { class: it.status === 'DRAFT' ? 'warn' : '' }, it.status || 'ACTIVE'),
+        },
         { key: 'inv', label: 'Qty', num: true, render: (it) => String(it.totalInventory || 0) },
       ],
       empty: 'Every active in-stock Shopify product has a photo!',
       onCsv: (rows) => downloadCsv(
         'shopify-products-without-photos.csv',
-        ['Title', 'Brand', 'Product Type', 'Inventory', 'Shopify Admin URL'],
-        rows.map((it) => [it.title, it.vendor, it.productType, it.totalInventory, it.adminUrl || '']),
+        ['Title', 'Brand', 'Product Type', 'Catalog / Source', 'Status', 'Inventory', 'Shopify Admin URL'],
+        rows.map((it) => [it.title, it.vendor, it.productType, it.catalogLabel || 'Workstand / Shopify', it.status || 'ACTIVE', it.totalInventory, it.adminUrl || '']),
       ),
     });
 
+    const catKpis = sortedCats.slice(0, 4).map(([c, n]) => kpiBox(c, n, 'warn'));
     mount(bodyHost,
       h('div.kpis.dash-kpis',
         kpiBox('Active in-stock', total),
         kpiBox('Missing photo', items.length, items.length ? 'attn' : ''),
-        kpiBox('With photo', Math.max(0, total - items.length))),
+        ...catKpis),
       list.el);
   }
 

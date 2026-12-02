@@ -390,39 +390,74 @@ export async function renderIntegrations(ctx) {
   const shConnected = sh.status === 'connected';
 
   if (!isHubAdmin) {
-    const simpleVendor = (code, label, fallbackNote) => {
+    const simpleVendor = (code, markClass, label, role) => {
       const stats = supByCode[code.toLowerCase()] || { offers: 0, unmatched: 0, last_sync: null };
       const raw = bySystem[code.toLowerCase()] || { status: 'not_connected' };
       const connected = raw.status === 'connected' || stats.offers > 0;
+      const matched = Math.max(0, Number(stats.offers || 0) - Number(stats.unmatched || 0));
       return h('section.conn-card',
         h('div.conn-card-top',
           h('div.conn-brand',
-            h('div.conn-mark', code),
+            h('div.conn-mark', { class: 'conn-mark ' + markClass }, code),
             h('div',
               h('div.conn-title', label),
-              h('div.conn-role', stats.offers > 0 ? fmtNum(stats.offers) + ' catalog items · ' + fmtNum(stats.offers - stats.unmatched) + ' matched' : fallbackNote))),
+              h('div.conn-role', role))),
           h('div.conn-pills',
             connected ? h('span.badge.ok', 'Connected') : h('span.badge', 'Via Workstand'))),
+        h('div.conn-metrics.two',
+          h('div.conn-metric',
+            h('div.conn-metric-k', 'Catalog Items'),
+            h('div.conn-metric-v', fmtNum(stats.offers)),
+            h('div.conn-metric-sub', connected ? 'Available for Special Order' : 'Managed in Shopify')),
+          h('div.conn-metric',
+            h('div.conn-metric-k', 'Matched to UBC'),
+            h('div.conn-metric-v', fmtNum(matched)),
+            h('div.conn-metric-sub', 'Last sync: ' + (stats.last_sync ? shortAge(stats.last_sync) : '—')))),
         h('div.conn-foot',
-          h('span.small.muted', 'Last sync: ' + (stats.last_sync ? shortAge(stats.last_sync) : '—')),
-          h('a.btn.sm.ghost', { href: '#/suppliers' }, 'Vendors →')));
+          h('span.small.muted', stats.last_sync ? dateTime(stats.last_sync) : 'Ready'),
+          h('a.btn.sm.ghost', { href: '#/suppliers' }, 'Open Vendors →')));
     };
 
+    const allOk = lsConnected && shConnected;
     return h('div.stack',
-      pageHead('Settings & Tools · Connections', 'Store POS, Shopify and distributor sync status', [
-        h('button.btn', { onclick: refreshView }, 'Refresh'),
+      pageHead('Settings & Tools · Connections', 'Live status across Lightspeed POS, Shopify & your distributors', [
+        h('button.btn', { onclick: refreshView }, 'Refresh Status'),
         h('a.btn.ghost', { href: '#/activity' }, 'Jobs & Errors →'),
       ]),
       settingsWorkspaceTabs('connections', false),
-      h('div.conn-grid',
+      h('section.conn-topo',
+        h('div.conn-topo-head',
+          h('span.conn-topo-kicker', 'System Health'),
+          h('div.row', { style: { gap: '10px' } }, [
+            h('span.conn-topo-pill', { class: isDemo ? 'conn-topo-pill demo' : 'conn-topo-pill' },
+              isDemo ? 'DEMO Mode' : (allOk ? 'All Core Systems Online' : 'Check Connection')),
+            h('span.conn-node-sub', 'Checked ' + shortAge(sh.checkedAt || ls.checkedAt)),
+          ]))),
+      h('div.conn-section-head',
+        h('span.conn-kicker', 'Core Store Channels'),
+        h('span.conn-section-sub', 'Physical POS inventory & online storefront')),
+      h('div.conn-hero-grid',
         h('section.conn-card',
           h('div.conn-card-top',
             h('div.conn-brand',
               h('div.conn-mark.ls', 'LS'),
               h('div',
-                h('div.conn-title', 'Lightspeed POS'),
-                h('div.conn-role', fmtNum(lsTele.inStockSkus) + ' in-stock SKUs · ' + fmtNum(lsTele.totalUnits) + ' units'))),
+                h('div.conn-title', 'Lightspeed Retail POS'),
+                h('div.conn-role', 'Physical store inventory, prices & cost'))),
             h('div.conn-pills', statusPill(ls.status, isDemo))),
+          h('div.conn-metrics',
+            h('div.conn-metric',
+              h('div.conn-metric-k', 'In-Stock SKUs'),
+              h('div.conn-metric-v', fmtNum(lsTele.inStockSkus)),
+              h('div.conn-metric-sub', 'Tampa & Alafia')),
+            h('div.conn-metric',
+              h('div.conn-metric-k', 'Total Units'),
+              h('div.conn-metric-v', fmtNum(lsTele.totalUnits)),
+              h('div.conn-metric-sub', 'On hand')),
+            h('div.conn-metric',
+              h('div.conn-metric-k', 'Last Sync'),
+              h('div.conn-metric-v', shortAge(lsTele.lastSyncAt)),
+              h('div.conn-metric-sub', 'Auto every 5m'))),
           h('div.conn-foot',
             canCatalogWrite && ctx.api.syncLightspeed ? h('button.btn.sm.primary', {
               onclick: async (ev) => {
@@ -438,7 +473,7 @@ export async function renderIntegrations(ctx) {
                   btn.disabled = false;
                 }
               },
-            }, 'Sync POS Now') : h('span.small.muted', 'Last sync: ' + shortAge(lsTele.lastSyncAt)),
+            }, 'Sync POS Now') : h('span.small.muted', 'Auto-sync active'),
             h('a.btn.sm.ghost', { href: '#/lightspeed-sheet' }, 'Bulk Sheet →'))),
         h('section.conn-card',
           h('div.conn-card-top',
@@ -446,8 +481,21 @@ export async function renderIntegrations(ctx) {
               h('div.conn-mark.sh', 'SH'),
               h('div',
                 h('div.conn-title', 'Shopify Online Store'),
-                h('div.conn-role', fmtNum(shTele.linkedVariants) + ' linked variants · ' + (shTele.shopDomain || 'ubcbike.myshopify.com')))),
+                h('div.conn-role', 'Web catalog, MAP protection & online orders'))),
             h('div.conn-pills', statusPill(sh.status, isDemo))),
+          h('div.conn-metrics',
+            h('div.conn-metric',
+              h('div.conn-metric-k', 'Linked Variants'),
+              h('div.conn-metric-v', fmtNum(shTele.linkedVariants)),
+              h('div.conn-metric-sub', shTele.shopDomain || 'ubcbike.myshopify.com')),
+            h('div.conn-metric',
+              h('div.conn-metric-k', 'Price Guardrail'),
+              h('div.conn-metric-v', shortAge(shTele.lastReconcileAt)),
+              h('div.conn-metric-sub', 'MAP & margin check')),
+            h('div.conn-metric',
+              h('div.conn-metric-k', 'Storefront Tags'),
+              h('div.conn-metric-v', shortAge(shTele.lastTagSyncAt)),
+              h('div.conn-metric-sub', 'Tampa / Alafia / Special'))),
           h('div.conn-foot',
             canCatalogWrite && ctx.api.flushPipeline ? h('button.btn.sm.primary', {
               onclick: async (ev) => {
@@ -463,12 +511,16 @@ export async function renderIntegrations(ctx) {
                   btn.disabled = false;
                 }
               },
-            }, 'Push Ready Updates') : h('span.small.muted', 'Last sync: ' + shortAge(shTele.lastTagSyncAt)),
-            shTele.storeUrl ? h('a.btn.sm.ghost', { href: shTele.storeUrl, target: '_blank', rel: 'noopener' }, 'Open Store ↗') : null)),
-        simpleVendor('QBP', 'Quality Bicycle Products (QBP)', 'Parts & accessories'),
-        simpleVendor('JBI', 'J&B Importers (JBI)', 'Parts & accessories'),
-        simpleVendor('HLC', 'Hawley-Lambert (HLC)', 'Parts & accessories'),
-        simpleVendor('SPE', 'Specialized (Workstand)', 'Catalog via Workstand')),
+            }, 'Push Ready Updates') : h('span.small.muted', 'Live sync active'),
+            shTele.storeUrl ? h('a.btn.sm.ghost', { href: shTele.storeUrl, target: '_blank', rel: 'noopener' }, 'Open Store ↗') : null))),
+      h('div.conn-section-head',
+        h('span.conn-kicker', 'Distributor Catalogs'),
+        h('span.conn-section-sub', 'Used for Special Orders & MAP verification (never summed with store stock)')),
+      h('div.conn-sup-grid',
+        simpleVendor('QBP', 'qbp', 'Quality Bicycle Products', 'Parts, tires & accessories'),
+        simpleVendor('JBI', 'jbi', 'J&B Importers', 'Parts, consumables & FTP feed'),
+        simpleVendor('HLC', 'qbp', 'Hawley-Lambert (HLC)', 'Parts, components & accessories'),
+        simpleVendor('SPZ', 'spz', 'Specialized', 'Bikes & gear via Workstand')),
       card('Recent Sync Activity', activityBody, { flush: !!(liveRows.length || demoRows.length) }));
   }
 

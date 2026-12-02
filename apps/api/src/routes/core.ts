@@ -936,13 +936,23 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
       ctx.pool.query<{
         id: number; stream: string; hold_reasons: unknown; updated_at: string;
         title: string; brand: string; sku: string;
-        price_cents: number; cost_cents: number | null; map_cents: number | null; supplier_map_cents: number | null; physical_qty: number;
+        price_cents: number; cost_cents: number | null; map_cents: number | null; supplier_map_cents: number | null;
+        supplier_maps: { supplier: string; mapCents: number }[] | null;
+        physical_qty: number;
         suppliers: string[] | null;
       }>(
         `SELECT oss.id, oss.stream, oss.hold_reasons, oss.updated_at,
                 c.title, c.brand, c.sku, c.price_cents, c.cost_cents, c.map_cents, c.physical_qty,
                 (SELECT max(so.map_cents)::int FROM supplier_offers so
                  WHERE so.company_id = oss.company_id AND so.variant_id = oss.variant_id AND so.map_cents > 0) AS supplier_map_cents,
+                (SELECT jsonb_agg(jsonb_build_object('supplier', sub.code, 'mapCents', sub.map_cents) ORDER BY sub.code)
+                 FROM (
+                   SELECT s.code, max(so.map_cents)::int AS map_cents
+                   FROM supplier_offers so
+                   JOIN suppliers s ON s.id = so.supplier_id
+                   WHERE so.company_id = oss.company_id AND so.variant_id = oss.variant_id AND so.map_cents > 0
+                   GROUP BY s.code
+                 ) sub) AS supplier_maps,
                 (SELECT array_agg(DISTINCT s.code ORDER BY s.code) FILTER (WHERE s.code IS NOT NULL)
                  FROM supplier_offers so
                  JOIN suppliers s ON s.id = so.supplier_id
@@ -1001,7 +1011,9 @@ export function registerCoreRoutes(app: FastifyInstance, ctx: AppContext) {
             priceCents: r.price_cents,
             costCents: r.cost_cents,
             mapCents: r.map_cents || r.supplier_map_cents,
+            lsMapCents: r.map_cents && r.map_cents > 0 ? r.map_cents : null,
             supplierMapCents: r.supplier_map_cents,
+            supplierMaps: Array.isArray(r.supplier_maps) ? r.supplier_maps : [],
             mapFromSupplier: !(r.map_cents && r.map_cents > 0) && Boolean(r.supplier_map_cents && r.supplier_map_cents > 0),
             physicalQty: r.physical_qty,
             catalogSources,

@@ -1034,12 +1034,21 @@ export async function renderReports(ctx) {
           { key: 'cost', label: 'Cost', num: true, sortValue: (it) => it.costCents || 0, render: (it) => (it.costCents ? money(it.costCents) : h('span.muted', '—')) },
           {
             key: 'map',
-            label: 'MAP',
+            label: 'MAP by Source',
             num: true,
             sortValue: (it) => it.mapCents || 0,
-            render: (it) => (it.mapCents
-              ? h('div', money(it.mapCents), it.mapFromSupplier ? h('div.small.muted', 'Supplier MAP') : null)
-              : h('span.muted', '—')),
+            render: (it) => {
+              const parts = [];
+              if (it.lsMapCents) parts.push(h('div.small', h('strong', 'LS: '), money(it.lsMapCents)));
+              if (Array.isArray(it.supplierMaps) && it.supplierMaps.length) {
+                for (const sm of it.supplierMaps) {
+                  parts.push(h('div.small', h('strong', sm.supplier + ': '), money(sm.mapCents)));
+                }
+              } else if (it.mapCents && !it.lsMapCents) {
+                parts.push(h('div.small', money(it.mapCents)));
+              }
+              return parts.length ? h('div', { style: { textAlign: 'right', lineHeight: '1.35' } }, ...parts) : h('span.muted', '—');
+            },
           },
           { key: 'qty', label: 'On Hand', num: true, sortValue: (it) => it.physicalQty || 0, render: (it) => String(it.physicalQty || 0) },
           {

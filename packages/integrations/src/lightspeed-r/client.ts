@@ -567,7 +567,7 @@ export class LightspeedRClient {
           method: 'PUT',
           headers: {
             Authorization: `Bearer ${await this.token()}`,
-            Accept: 'application/json',
+            Accept: 'application/xml',
             'Content-Type': 'application/xml',
           },
           body: xmlBody,

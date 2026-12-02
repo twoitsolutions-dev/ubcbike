@@ -277,11 +277,12 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
     taggedNow += tagged.length;
     for (const id of tagged) if (!stockBy.has(id)) stale.push({ id, tag });
   }
-  const storeRemovals = changes.reduce((n, c) => n + c.remove.filter((t) => t.startsWith('ubc-')).length, 0) + stale.length;
+  const storeTagSet = new Set(Object.values(STORE_TAGS));
+  const storeRemovals = changes.reduce((n, c) => n + c.remove.filter((t) => storeTagSet.has(t)).length, 0) + stale.length;
   let removalsSkipped = false;
   if (taggedNow > 20 && storeRemovals > taggedNow * 0.5) {
     removalsSkipped = true;
-    for (const c of changes) c.remove = c.remove.filter((t) => !t.startsWith('ubc-'));
+    for (const c of changes) c.remove = c.remove.filter((t) => !storeTagSet.has(t));
     await logError(ctx.pool, { companyId, source: 'job:shopify.sync_tags', message: `Would remove ${storeRemovals} of ${taggedNow} store tags (>50%) — removals skipped, please review` }).catch(() => {});
   }
 

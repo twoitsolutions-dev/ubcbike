@@ -814,3 +814,35 @@ fieldset.product-form__input input[type="radio"].disabled + label {
   padding: 18px 20px 20px;
   border-top: 1px solid #E2E8F0;
 }
+
+/* === MOBILE FILTER DRAWER Z-INDEX & IOS SCROLL FIX === */
+.mobile-facets {
+  z-index: 9999 !important;
+}
+.mobile-facets__wrapper .disclosure-has-popup[open] > summary::before {
+  z-index: 9998 !important;
+}
+.mobile-facets__inner {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.mobile-facets__header {
+  flex: none;
+  background: #FFFFFF;
+  z-index: 3;
+}
+.mobile-facets__main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.mobile-facets__footer {
+  flex: none;
+  background: #FFFFFF;
+  z-index: 3;
+  padding-bottom: calc(1.6rem + env(safe-area-inset-bottom, 0px));
+}

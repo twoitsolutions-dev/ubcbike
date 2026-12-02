@@ -5,9 +5,13 @@ import { settingsWorkspaceTabs } from './settings.js?v=91';
 import { JOB_LABELS } from './dashboard.js?v=91';
 
 export async function renderActivity(ctx) {
+  const isHubAdmin = !!(ctx.me && ctx.me.user && ctx.me.user.role === 'admin');
   const tabHost = h('div');
-  const tabs = [['jobs', 'Background jobs'], ['errors', 'Errors'], ['audit', 'Audit trail']];
+  const tabs = isHubAdmin
+    ? [['jobs', 'Background jobs'], ['errors', 'Errors'], ['audit', 'Audit trail']]
+    : [['jobs', 'Sync & Background Jobs'], ['errors', 'Errors']];
   let current = ctx.query.tab || 'jobs';
+  if (!isHubAdmin && current === 'audit') current = 'jobs';
   const bar = h('div.row');
   const drawBar = () => {
     mount(bar, tabs.map(([k, label]) => h('button.btn', { class: current === k ? 'primary' : '', onclick: () => { current = k; drawBar(); draw(); } }, label)));

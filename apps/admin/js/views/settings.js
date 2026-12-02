@@ -5,13 +5,15 @@ export function settingsWorkspaceTabs(activeKey, isHubAdmin) {
   const admin = typeof isHubAdmin === 'boolean' ? isHubAdmin : !!window.__UBC_IS_HUB_ADMIN__;
   const tabs = [
     ['rules', 'Settings', '#/settings'],
+    ['connections', 'Connections', '#/integrations'],
+    ['activity', 'Activity & Logs', '#/activity'],
     ['led', 'LED Sign', '#/led-sign'],
     ['phone', 'Phone', '#/phone-voice'],
     ['reviews', 'Reviews', '#/reviews'],
     ['help', 'Help', '#/help'],
   ];
   if (admin) {
-    tabs.splice(1, 0, ['connections', 'Connections (Admin)', '#/integrations'], ['activity', 'Activity & Logs (Admin)', '#/activity']);
+    tabs.splice(1, 0, ['hub_admin', 'Hub Admin', '#/settings?panel=account']);
   }
   return sectionTabs(tabs, activeKey);
 }

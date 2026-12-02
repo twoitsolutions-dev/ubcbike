@@ -126,6 +126,7 @@ export async function renderIntegrations(ctx) {
   const supByCode = {};
   supRows.forEach((s) => { supByCode[String(s.code || '').toLowerCase()] = s; });
 
+  const isHubAdmin = !!(ctx.me && ctx.me.user && ctx.me.user.role === 'admin');
   const refreshView = () => ctx.navigate('#/integrations?r=' + Date.now());
   const parsedSh = parseShopifyScopes(sh.detail);
 
@@ -191,7 +192,7 @@ export async function renderIntegrations(ctx) {
               }
             },
           }, 'Authorize Write Scopes (Inventory + POS)'))) : null,
-      ls.missing && ls.missing.length ? h('details.conn-drawer',
+      isHubAdmin && ls.missing && ls.missing.length ? h('details.conn-drawer',
         h('summary', 'Server Environment Checklist (' + ls.missing.length + ')'),
         h('div.conn-drawer-body', ls.missing.map((m) => h('span.conn-scope-pill', m)))) : null),
     h('div.conn-foot',
@@ -261,13 +262,13 @@ export async function renderIntegrations(ctx) {
         h('div.conn-metric-sub', 'Tags & Online Store publish'))),
     h('div.conn-body',
       h('p.conn-summary', parsedSh.cleanSummary || 'Publishes catalog items directly to Online Store, maintains 1-to-1 Tampa & Alafia inventory, enforces MAP/margin floors, and ingests order webhooks.'),
-      h('div.conn-kv-list',
+      isHubAdmin ? h('div.conn-kv-list',
         h('span', h('strong', 'Webhooks: '), 'orders/create · orders/updated · orders/cancelled · products/create'),
-        h('span', h('strong', 'Health Check: '), dateTime(sh.checkedAt))),
-      parsedSh.scopes.length ? h('details.conn-drawer',
+        h('span', h('strong', 'Health Check: '), dateTime(sh.checkedAt))) : null,
+      isHubAdmin && parsedSh.scopes.length ? h('details.conn-drawer',
         h('summary', 'Authorized Admin API Scopes (' + parsedSh.scopes.length + ')'),
         h('div.conn-drawer-body', parsedSh.scopes.map((sc) => h('span.conn-scope-pill', sc)))) : null,
-      sh.missing && sh.missing.length ? h('details.conn-drawer',
+      isHubAdmin && sh.missing && sh.missing.length ? h('details.conn-drawer',
         h('summary', 'Server Environment Checklist (' + sh.missing.length + ')'),
         h('div.conn-drawer-body', sh.missing.map((m) => h('span.conn-scope-pill', m)))) : null),
     h('div.conn-foot',

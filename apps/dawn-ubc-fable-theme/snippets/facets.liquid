@@ -122,7 +122,8 @@
             {% comment %} Filters for both horizontal and vertical filter {% endcomment %}
             {%- for pass in (1..5) -%}
             {%- for filter in results.filters -%}
-              {%- if filter.label == 'Discipline' or filter.label == 'Store Location' or filter.label == 'Model Year' -%}{%- continue -%}{%- endif -%}
+              {%- if filter.label == 'Discipline' or filter.label == 'Model Year' -%}{%- continue -%}{%- endif -%}
+              {%- if filter.label == 'Store Location' and request.page_type == 'collection' -%}{%- continue -%}{%- endif -%}
               {%- liquid
                 assign f_bucket = 5
                 if filter.param_name == 'filter.p.product_type'
@@ -546,7 +547,8 @@
               {%- if enable_filtering -%}
                 {%- for pass in (1..5) -%}
                 {%- for filter in results.filters -%}
-                  {%- if filter.label == 'Discipline' or filter.label == 'Store Location' or filter.label == 'Model Year' -%}{%- continue -%}{%- endif -%}
+                  {%- if filter.label == 'Discipline' or filter.label == 'Model Year' -%}{%- continue -%}{%- endif -%}
+              {%- if filter.label == 'Store Location' and request.page_type == 'collection' -%}{%- continue -%}{%- endif -%}
                   {%- liquid
                     assign f_bucket = 5
                     if filter.param_name == 'filter.p.product_type'

@@ -43,8 +43,8 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   tricycles: ['dept-bikes', 'dept-trikes'],
   other_bikes: ['dept-bikes', 'dept-trikes'],
   // Helmets, Apparel, Shoes, Eyewear
-  helmets: ['dept-helmets'],
-  safety_accessories: ['dept-helmets'],
+  helmets: ['dept-accessories', 'dept-helmets'],
+  safety_accessories: ['dept-accessories', 'dept-helmets'],
   clothing: ['dept-clothing'],
   apparel: ['dept-clothing'],
   'apparel_&_footwear': ['dept-clothing'],
@@ -56,23 +56,23 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   short_sleeve_jerseys: ['dept-clothing'],
   'cycling_shorts_&_bottoms': ['dept-clothing'],
   cycling_shorts_and_bottoms: ['dept-clothing'],
-  shoes: ['dept-shoes'],
-  cycling_shoes: ['dept-shoes'],
-  shoes_parts_and_accessories: ['dept-shoes'],
-  'shoes_parts_&_accessories': ['dept-shoes'],
-  eyewear: ['dept-eyewear'],
-  sunglasses: ['dept-eyewear'],
+  shoes: ['dept-clothing', 'dept-shoes'],
+  cycling_shoes: ['dept-clothing', 'dept-shoes'],
+  shoes_parts_and_accessories: ['dept-clothing', 'dept-shoes'],
+  'shoes_parts_&_accessories': ['dept-clothing', 'dept-shoes'],
+  eyewear: ['dept-accessories', 'dept-eyewear'],
+  sunglasses: ['dept-accessories', 'dept-eyewear'],
   // Tires & Tubes
-  tires: ['dept-tires-tubes'],
-  road_tires: ['dept-tires-tubes'],
-  tubes: ['dept-tires-tubes', 'dept-tubes'],
-  'tires_&_tubes': ['dept-tires-tubes'],
-  'tires_&_tubes_accessories': ['dept-tires-tubes'],
-  tires_and_tubes_accessories: ['dept-tires-tubes'],
+  tires: ['dept-parts', 'dept-tires-tubes'],
+  road_tires: ['dept-parts', 'dept-tires-tubes'],
+  tubes: ['dept-parts', 'dept-tires-tubes', 'dept-tubes'],
+  'tires_&_tubes': ['dept-parts', 'dept-tires-tubes'],
+  'tires_&_tubes_accessories': ['dept-parts', 'dept-tires-tubes'],
+  tires_and_tubes_accessories: ['dept-parts', 'dept-tires-tubes'],
   // Pedals
-  pedals: ['dept-pedals'],
-  pedal_parts_and_accessories: ['dept-pedals'],
-  'pedal_parts_&_accessories': ['dept-pedals'],
+  pedals: ['dept-parts', 'dept-pedals'],
+  pedal_parts_and_accessories: ['dept-parts', 'dept-pedals'],
+  'pedal_parts_&_accessories': ['dept-parts', 'dept-pedals'],
   // Parts, Drivetrain, Cockpit & Wheels
   parts_other: ['dept-parts'],
   'parts_&_components': ['dept-parts'],
@@ -123,30 +123,30 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   group_sets: ['dept-parts'],
   electronic_parts_and_accessories: ['dept-parts'],
   // Hydration & Bottles
-  bottles_and_cages: ['dept-hydration', 'dept-bottles-cages'],
-  'water_bottles_&_cages': ['dept-hydration', 'dept-bottles-cages'],
-  hydration: ['dept-hydration', 'dept-bottles-cages'],
-  'hydration_&_nutrition': ['dept-hydration', 'dept-bottles-cages'],
-  hydration_packs: ['dept-hydration', 'dept-accessories'],
-  hydration_parts_and_accessories: ['dept-hydration'],
-  nutrition: ['dept-hydration'],
-  chews: ['dept-hydration'],
+  bottles_and_cages: ['dept-accessories', 'dept-hydration', 'dept-bottles-cages'],
+  'water_bottles_&_cages': ['dept-accessories', 'dept-hydration', 'dept-bottles-cages'],
+  hydration: ['dept-accessories', 'dept-hydration', 'dept-bottles-cages'],
+  'hydration_&_nutrition': ['dept-accessories', 'dept-hydration', 'dept-bottles-cages'],
+  hydration_packs: ['dept-accessories', 'dept-hydration'],
+  hydration_parts_and_accessories: ['dept-accessories', 'dept-hydration'],
+  nutrition: ['dept-accessories', 'dept-hydration'],
+  chews: ['dept-accessories', 'dept-hydration'],
   // Tools, Pumps & Bike Care
-  lubes_and_cleaners: ['dept-tools'],
-  'lubes_&_cleaners': ['dept-tools'],
-  'cleaner_&_polish': ['dept-tools'],
-  'cleaners_/_bike_wash_/_polishes': ['dept-tools'],
-  'tools_&_workshop': ['dept-tools'],
-  'tools_&_maintenance': ['dept-tools'],
-  tools_and_workstands: ['dept-tools'],
-  'tools_&_workstands': ['dept-tools'],
-  pumps: ['dept-tools'],
-  'pumps_&_inflation': ['dept-tools', 'dept-accessories'],
-  tire_levers: ['dept-tools'],
-  'cassette_&_freewheel_tools': ['dept-tools'],
-  chain_tools: ['dept-tools'],
-  hex_sets: ['dept-tools'],
-  hex_wrenches: ['dept-tools'],
+  lubes_and_cleaners: ['dept-accessories', 'dept-tools'],
+  'lubes_&_cleaners': ['dept-accessories', 'dept-tools'],
+  'cleaner_&_polish': ['dept-accessories', 'dept-tools'],
+  'cleaners_/_bike_wash_/_polishes': ['dept-accessories', 'dept-tools'],
+  'tools_&_workshop': ['dept-accessories', 'dept-tools'],
+  'tools_&_maintenance': ['dept-accessories', 'dept-tools'],
+  tools_and_workstands: ['dept-accessories', 'dept-tools'],
+  'tools_&_workstands': ['dept-accessories', 'dept-tools'],
+  pumps: ['dept-accessories', 'dept-tools'],
+  'pumps_&_inflation': ['dept-accessories', 'dept-tools'],
+  tire_levers: ['dept-accessories', 'dept-tools'],
+  'cassette_&_freewheel_tools': ['dept-accessories', 'dept-tools'],
+  chain_tools: ['dept-accessories', 'dept-tools'],
+  hex_sets: ['dept-accessories', 'dept-tools'],
+  hex_wrenches: ['dept-accessories', 'dept-tools'],
   // Accessories, Lights, Racks & Locks
   lighting: ['dept-accessories', 'dept-lights-locks'],
   lighting_accessories: ['dept-accessories', 'dept-lights-locks'],
@@ -202,14 +202,14 @@ export function deptTagsForProductType(productType: string, title?: string): str
     }
     return mapped;
   }
-  if (key.includes('helmet')) return ['dept-helmets'];
-  if (key.includes('tube')) return ['dept-tires-tubes', 'dept-tubes'];
-  if (key.includes('tire')) return ['dept-tires-tubes'];
-  if (key.includes('pedal')) return ['dept-pedals'];
-  if (key.includes('shoe')) return ['dept-shoes'];
-  if (key.includes('eyewear') || key.includes('sunglass')) return ['dept-eyewear'];
-  if (key.includes('lube') || key.includes('clean') || key.includes('tool') || key.includes('pump')) return ['dept-tools'];
-  if (key.includes('bottle') || key.includes('hydrat') || key.includes('nutrit')) return ['dept-hydration'];
+  if (key.includes('helmet')) return ['dept-accessories', 'dept-helmets'];
+  if (key.includes('tube')) return ['dept-parts', 'dept-tires-tubes', 'dept-tubes'];
+  if (key.includes('tire')) return ['dept-parts', 'dept-tires-tubes'];
+  if (key.includes('pedal')) return ['dept-parts', 'dept-pedals'];
+  if (key.includes('shoe')) return ['dept-clothing', 'dept-shoes'];
+  if (key.includes('eyewear') || key.includes('sunglass')) return ['dept-accessories', 'dept-eyewear'];
+  if (key.includes('lube') || key.includes('clean') || key.includes('tool') || key.includes('pump')) return ['dept-accessories', 'dept-tools'];
+  if (key.includes('bottle') || key.includes('hydrat') || key.includes('nutrit')) return ['dept-accessories', 'dept-hydration'];
   if (key.includes('part') || key.includes('component') || key.includes('chain') || key.includes('brake') || key.includes('derailleur') || key.includes('wheel') || key.includes('handlebar') || key.includes('saddle')) return ['dept-parts'];
   if (key.includes('accessor') || key.includes('light') || key.includes('lock') || key.includes('rack') || key.includes('bag')) return ['dept-accessories'];
   return [];

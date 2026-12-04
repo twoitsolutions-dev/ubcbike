@@ -34,6 +34,7 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   cruiser_bikes: ['dept-bikes', 'dept-hybrid-bikes'],
   kids_bikes: ['dept-bikes', 'dept-kids-bikes'],
   childrens_bikes: ['dept-bikes', 'dept-kids-bikes'],
+  childrens_bike: ['dept-bikes', 'dept-kids-bikes'],
   bmx_bikes: ['dept-bikes', 'dept-kids-bikes'],
   trikes: ['dept-bikes', 'dept-trikes'],
   trike: ['dept-bikes', 'dept-trikes'],
@@ -44,6 +45,9 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   safety_accessories: ['dept-helmets'],
   clothing: ['dept-clothing'],
   apparel: ['dept-clothing'],
+  'apparel_&_footwear': ['dept-clothing'],
+  apparel_and_footwear: ['dept-clothing'],
+  outerwear: ['dept-clothing'],
   shoes: ['dept-shoes'],
   shoes_parts_and_accessories: ['dept-shoes'],
   eyewear: ['dept-eyewear'],
@@ -57,6 +61,15 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   pedal_parts_and_accessories: ['dept-pedals'],
   // Parts, Drivetrain, Cockpit & Wheels
   parts_other: ['dept-parts'],
+  other_components: ['dept-parts'],
+  saddles: ['dept-parts'],
+  mountain_saddles: ['dept-parts'],
+  'grips_&_tape': ['dept-parts'],
+  grips_and_tape: ['dept-parts'],
+  groupsets: ['dept-parts'],
+  cranksets: ['dept-parts'],
+  hub_axles_and_nuts: ['dept-parts'],
+  shock_service_kits: ['dept-parts'],
   cassettes_and_freewheels_parts: ['dept-parts'],
   brake_parts: ['dept-parts'],
   chain_parts: ['dept-parts'],
@@ -84,10 +97,13 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   bottles_and_cages: ['dept-hydration', 'dept-bottles-cages'],
   hydration_parts_and_accessories: ['dept-hydration'],
   nutrition: ['dept-hydration'],
+  chews: ['dept-hydration'],
   // Tools, Pumps & Bike Care
   lubes_and_cleaners: ['dept-tools'],
   tools_and_workstands: ['dept-tools'],
   pumps: ['dept-tools'],
+  hex_sets: ['dept-tools'],
+  hex_wrenches: ['dept-tools'],
   // Accessories, Lights, Racks & Locks
   lighting_accessories: ['dept-accessories'],
   lighting_parts_accessories: ['dept-accessories'],
@@ -104,6 +120,9 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   car_racks: ['dept-accessories'],
   phone_accessories: ['dept-accessories'],
   electronic_accessories: ['dept-accessories'],
+  electronics: ['dept-accessories'],
+  watches: ['dept-accessories'],
+  speed_sensor_and_foot_pods: ['dept-accessories'],
   childrens_bike_accessories: ['dept-accessories'],
   storage_accessories: ['dept-accessories'],
 };
@@ -119,6 +138,10 @@ export function deptTagsForProductType(productType: string, title?: string): str
   }
   const key = String(productType || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (!key) return [];
+  const isGenericAcc = key === 'accessories' || key === 'other_accessories' || key === 'accessories_&_gear' || key === 'accessories_and_gear';
+  if (isGenericAcc && titleStr && NON_BIKE_PART_RE.test(titleStr) && !NON_BIKE_ACC_RE.test(titleStr)) {
+    return ['dept-parts'];
+  }
   const mapped = PRODUCT_TYPE_TO_DEPTS[key];
   if (mapped) {
     if (mapped.includes('dept-bikes') && titleStr) {
@@ -135,7 +158,7 @@ export function deptTagsForProductType(productType: string, title?: string): str
   if (key.includes('eyewear') || key.includes('sunglass')) return ['dept-eyewear'];
   if (key.includes('lube') || key.includes('clean') || key.includes('tool') || key.includes('pump')) return ['dept-tools'];
   if (key.includes('bottle') || key.includes('hydrat') || key.includes('nutrit')) return ['dept-hydration'];
-  if (key.includes('part') || key.includes('chain') || key.includes('brake') || key.includes('derailleur') || key.includes('wheel') || key.includes('handlebar')) return ['dept-parts'];
+  if (key.includes('part') || key.includes('component') || key.includes('chain') || key.includes('brake') || key.includes('derailleur') || key.includes('wheel') || key.includes('handlebar') || key.includes('saddle')) return ['dept-parts'];
   if (key.includes('accessor') || key.includes('light') || key.includes('lock') || key.includes('rack') || key.includes('bag')) return ['dept-accessories'];
   return [];
 }

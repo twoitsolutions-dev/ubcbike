@@ -1,9 +1,9 @@
 import { renderDashboard } from './views/dashboard.js?v=103';
-import { renderReports } from './views/reports.js?v=103';
+import { renderReports } from './views/reports.js?v=104';
 import { renderPipeline } from './views/pipeline.js?v=103';
 import { renderProducts, renderProductDetail } from './views/products.js?v=103';
 import { renderInventory } from './views/inventory.js?v=103';
-import { renderSuppliers } from './views/suppliers.js?v=103';
+import { renderSuppliers } from './views/suppliers.js?v=104';
 import { renderPricing } from './views/pricing.js?v=103';
 import { renderLightspeedSheet } from './views/lightspeed-sheet.js?v=103';
 import { renderPromotions, renderPromotionNew, renderPromotionDetail } from './views/promotions.js?v=103';

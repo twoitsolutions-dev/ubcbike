@@ -176,8 +176,104 @@ const PRODUCT_TYPE_TO_DEPTS: Record<string, string[]> = {
   speed_sensor_and_foot_pods: ['dept-accessories'],
   computers_parts_and_accessories: ['dept-accessories'],
   childrens_bike_accessories: ['dept-accessories'],
+  "children's_bike_accessories": ['dept-accessories'],
+  child_seats: ['dept-accessories'],
+  body_care: ['dept-accessories'],
+  'electric/gas_motor_kits': ['dept-accessories'],
+  'media/resources': ['dept-accessories'],
+  recumbent: ['dept-accessories'],
+  safety: ['dept-accessories'],
+  storage: ['dept-accessories'],
   storage_accessories: ['dept-accessories'],
+  'trailers/strollers': ['dept-accessories'],
+  travel_cases: ['dept-accessories'],
+  'protective/armor': ['dept-clothing'],
+  running: ['dept-clothing'],
+  'shirts/tops_(casual)': ['dept-clothing'],
+  'shorts/bottoms_(casual)': ['dept-clothing'],
+  undergarments: ['dept-clothing'],
+  long_sleeve_jerseys: ['dept-clothing'],
+  cyclocross_bikes: ['dept-bikes', 'dept-road-bikes'],
+  bmx_components: ['dept-parts'],
+  'shift/brake_combinations': ['dept-parts'],
+  shocks: ['dept-parts'],
 };
+
+/** Maps any raw/generic/Workstand productType + title into an exact SHOP menu sub-collection productType for new products. */
+export function normalizeMenuProductType(productType: string, title?: string): string {
+  const raw = String(productType || '').trim();
+  const low = raw.toLowerCase();
+  const t = String(title || '').toLowerCase();
+  const direct: Record<string, string> = {
+    'cassettes & freewheels parts': 'Cassettes & Freewheels',
+    parts_other: 'Other Components',
+    'bags & packs': 'Packs & Baskets',
+    'wheels & hubs': 'Wheels',
+    'chain parts': 'Chains',
+    'rear derailleurs parts': 'Derailleurs',
+    bar_ends: 'Bar Ends',
+    brake_parts: 'Brakes & Levers',
+    car_racks: 'Car Racks',
+    lighting_accessories: 'Lighting',
+    mountain_bike: 'Mountain Bikes',
+    road_bike: 'Road Bikes',
+    electric_bikes: 'Electric Bikes',
+    childrens_bike: 'Kids Bikes',
+    handlebar_tape: 'Grips & Tape',
+    handlebar_grips: 'Grips & Tape',
+    saddles: 'Saddles',
+    tubes: 'Tubes',
+    tires: 'Tires',
+  };
+  if (direct[low]) return direct[low];
+  if (!low || low === 'parts & components' || low === 'other components') {
+    if (/\b(groupset)\b/i.test(t)) return 'Groupsets';
+    if (/\b(derailleur|hanger)\b/i.test(t)) return 'Derailleurs';
+    if (/\b(brake|rotor|pad|caliper|lever)\b/i.test(t)) return 'Brakes & Levers';
+    if (/\b(pedal|cleat)\b/i.test(t)) return 'Pedals';
+    if (/\b(cassette|freewheel|cog)\b/i.test(t)) return 'Cassettes & Freewheels';
+    if (/\b(chainring)\b/i.test(t)) return 'Chainrings';
+    if (/\b(chain)\b/i.test(t) && !/\bchainring|guard|guide|catcher\b/i.test(t)) return 'Chains';
+    if (/\b(crank)\b/i.test(t)) return 'Cranksets';
+    if (/\b(shifter)\b/i.test(t)) return 'Shifters';
+    if (/\b(bottom\s+bracket)\b/i.test(t)) return 'Bottom Brackets';
+    if (/\b(saddle)\b/i.test(t)) return 'Saddles';
+    if (/\b(seatpost|dropper)\b/i.test(t)) return 'Seatposts';
+    if (/\b(handlebar)\b/i.test(t) && !/\btape|grip\b/i.test(t)) return 'Handlebars';
+    if (/\b(grip|tape)\b/i.test(t)) return 'Grips & Tape';
+    if (/\b(stem)\b/i.test(t)) return 'Stems';
+    if (/\b(headset)\b/i.test(t)) return 'Headsets';
+    if (/\b(cable|housing)\b/i.test(t)) return 'Cables';
+    if (/\b(wheel|rim|hub|spoke)\b/i.test(t)) return 'Wheels';
+    if (/\b(tire)\b/i.test(t)) return 'Tires';
+    if (/\b(tube)\b/i.test(t)) return 'Tubes';
+    return 'Other Components';
+  }
+  if (low === 'accessories & gear' || low === 'accessories') {
+    if (/\b(hitch|trunk|roof|tailgate\s+pad|bike\s+rack)\b/i.test(t) && !/\bpannier\b/i.test(t)) return 'Car Racks';
+    if (/\b(lock|u-lock|cable\s+lock)\b/i.test(t)) return 'Locks & Security';
+    if (/\b(headlight|taillight|bike\s+light)\b/i.test(t)) return 'Lighting';
+    if (/\b(pump|inflator|co2)\b/i.test(t)) return 'Pumps & Inflation';
+    if (/\b(fender|mudguard)\b/i.test(t)) return 'Fenders';
+    if (/\b(bag|pannier|basket|pack)\b/i.test(t)) return 'Packs & Baskets';
+    if (/\b(gps|computer|sensor|radar)\b/i.test(t)) return 'Electronics';
+    if (/\b(helmet)\b/i.test(t)) return 'Helmets';
+    if (/\b(bottle|cage|hydration)\b/i.test(t)) return 'Hydration';
+    if (/\b(tool|wrench|lube|cleaner)\b/i.test(t)) return 'Tools & Maintenance';
+    return 'Other Accessories';
+  }
+  if (low === 'apparel & footwear' || low === 'clothing') {
+    if (/\b(guard|armor|protector)\b/i.test(t)) return 'Protective/Armor';
+    if (/\b(glove|mitt)\b/i.test(t)) return 'Gloves';
+    if (/\b(short|bib|liner|tight|pant)\b/i.test(t)) return 'Cycling Shorts & Bottoms';
+    if (/\b(sock)\b/i.test(t)) return 'Socks';
+    if (/\b(jacket|vest|outerwear)\b/i.test(t)) return 'Outerwear';
+    if (/\b(jersey|shirt|tee)\b/i.test(t)) return 'Short Sleeve Jerseys';
+    if (/\b(shoe|cleat)\b/i.test(t)) return 'Cycling Shoes';
+    return 'Apparel Accessories';
+  }
+  return raw;
+}
 
 const TRIKE_NON_BIKE_RE = /\b(rack|adapter|kit|liner|basket|canopy|cover|tire|tube|saddle|seat|pedal|wheel|brake|hub|fender|chain|cable|support\s+bar)\b/i;
 const NON_BIKE_PART_RE = /\b(groupset|derailleur|shifter|cassette|chain|crankset|crank\s*arm|chainring|pedal|saddle|seatpost|handlebar|stem|grip|tape|brake|rotor|pad|caliper|lever|fork|shock|wheel|rim|hub|spoke|tire|tube|cable|housing|axle|skewer|headset|bearing|spacer|clamp|support\s+bar)\b/i;

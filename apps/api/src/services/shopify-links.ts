@@ -3,6 +3,7 @@ import { audit, logError } from './audit.js';
 import { getSettings } from './catalog.js';
 import { HttpError, type AppContext } from './context.js';
 import { enqueue } from './jobs.js';
+import { normalizeMenuProductType } from './shopify-tags.js';
 
 /**
  * "Create Shopify product" (for products Workstand does not have, e.g. Jupiter): Carlos picks the
@@ -193,7 +194,7 @@ export async function publishQbpMatchesJob(
       const barcode = formatRetailBarcode(row.upc) ?? row.upc.trim();
       const title = (row.qbp_title || row.title || row.sku).trim();
       const vendor = (row.qbp_brand || row.brand || 'UBC').trim();
-      const productType = (row.qbp_category || row.category || 'Parts & Components').trim();
+      const productType = normalizeMenuProductType((row.qbp_category || row.category || 'Parts & Components').trim(), title);
       const imageUrls = Array.isArray(row.qbp_images) ? row.qbp_images.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
       const rowPublish = publishNow && imageUrls.length > 0;
 
@@ -409,7 +410,7 @@ export async function publishQbpSpecialOrdersJob(
       if (!(priceCents > 0)) continue;
       const title = (row.qbp_title || row.title || row.sku).trim();
       const vendor = (row.qbp_brand || row.brand || 'UBC').trim();
-      const productType = (row.qbp_category || row.category || 'Parts & Components').trim();
+      const productType = normalizeMenuProductType((row.qbp_category || row.category || 'Parts & Components').trim(), title);
       const imageUrls = Array.isArray(row.qbp_images) ? row.qbp_images.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
       const rowPublish = publishNow && imageUrls.length > 0;
 
@@ -487,7 +488,7 @@ export async function publishQbpSpecialOrdersJob(
       const created = await ctx.connectors.shopify.createDraftProductFromItems({
         title: row.title.trim(),
         vendor: row.brand.trim() || 'UBC',
-        productType: (row.category || 'Parts & Components').trim(),
+        productType: normalizeMenuProductType((row.category || 'Parts & Components').trim(), row.title),
         ...(row.description ? { descriptionHtml: row.description } : {}),
         ...(imageUrls.length ? { imageUrls } : {}),
         status: rowPublish ? 'ACTIVE' : 'DRAFT',

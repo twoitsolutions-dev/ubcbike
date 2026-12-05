@@ -146,6 +146,8 @@ export function createHttpDriver() {
     purchaseOrders: () => req('GET', '/api/purchase-orders'),
     checkout: (body) => req('POST', '/api/demo/checkout', body),
     suppliers: () => req('GET', '/api/suppliers'),
+    supplierBrands: (q) => req('GET', '/api/suppliers/brands' + qs(q)),
+    toggleSupplierBrand: (body) => req('POST', '/api/suppliers/brands/toggle', body),
     supplierOffers: (code, q) => req('GET', '/api/suppliers/' + encodeURIComponent(code) + '/offers' + qs(q)),
     importFeed: (code, body) => req('POST', '/api/suppliers/' + encodeURIComponent(code) + '/import', body),
     importFeedChunk: (code, body) => req('POST', '/api/suppliers/' + encodeURIComponent(code) + '/import-chunk', body),

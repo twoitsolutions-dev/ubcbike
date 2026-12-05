@@ -17,6 +17,120 @@ export async function renderSuppliers(ctx) {
   const sup = await ctx.api.suppliers();
 
   const offersHost = h('div');
+  const brandsHost = h('div');
+  const brandState = { supplier: '', q: '', blockedOnly: false };
+
+  const loadBrands = async () => {
+    if (!ctx.api.supplierBrands) return;
+    mount(brandsHost, loading('Loading vendor brands…'));
+    try {
+      const res = await ctx.api.supplierBrands({
+        supplier: brandState.supplier || undefined,
+        q: brandState.q || undefined,
+        blockedOnly: brandState.blockedOnly ? 'true' : undefined,
+        limit: 100,
+      });
+      const canWrite = !ctx.can || ctx.can('catalog.write');
+      const searchInput = h('input.input', {
+        type: 'search',
+        placeholder: 'Search brand (e.g. Trek, Giant, SRAM)…',
+        value: brandState.q,
+        onkeydown: (e) => {
+          if (e.key === 'Enter') {
+            brandState.q = searchInput.value;
+            loadBrands();
+          }
+        },
+      });
+      const supSelect = h('select.input', {
+        onchange: () => {
+          brandState.supplier = supSelect.value;
+          loadBrands();
+        },
+      }, [
+        h('option', { value: '', selected: brandState.supplier === '' }, 'All Vendors'),
+        ...sup.suppliers
+          .filter((s) => !((s.code === 'SPE' || s.code === 'SPECIALIZED') && (!s.health || s.health.status !== 'connected') && !(s.offers > 0)))
+          .map((s) => h('option', { value: s.code, selected: brandState.supplier === s.code }, s.code)),
+      ]);
+      const blockedToggle = h('button.btn.sm', {
+        type: 'button',
+        class: brandState.blockedOnly ? 'primary' : '',
+        onclick: () => {
+          brandState.blockedOnly = !brandState.blockedOnly;
+          loadBrands();
+        },
+      }, 'Disabled Only (' + (res.blockedTotal || 0) + ')');
+      const filterBtn = h('button.btn.sm', {
+        type: 'button',
+        onclick: () => {
+          brandState.q = searchInput.value;
+          loadBrands();
+        },
+      }, 'Search');
+
+      const toolbar = h('div.row', { style: 'gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;' },
+        supSelect,
+        searchInput,
+        filterBtn,
+        blockedToggle,
+        h('span.small.muted', (res.total || 0).toLocaleString('en-US') + ' brands'));
+
+      const table = dataTable({
+        columns: [
+          { key: 'brand', label: 'Brand', render: (b) => h('strong', b.brand) },
+          { key: 'suppliers', label: 'Vendors', render: (b) => (b.suppliers || []).join(', ') || '—' },
+          { key: 'offerCount', label: 'Catalog Items', num: true, render: (b) => Number(b.offerCount || 0).toLocaleString('en-US') },
+          { key: 'inStockCount', label: 'In Stock', num: true, render: (b) => Number(b.inStockCount || 0).toLocaleString('en-US') },
+          {
+            key: 'status',
+            label: 'Status',
+            render: (b) => (b.blocked
+              ? h('span.badge.bad', 'Disabled' + (b.blockedScopes && b.blockedScopes.length ? ' (' + b.blockedScopes.join(', ') + ')' : ''))
+              : h('span.badge.ok', 'Active')),
+          },
+          {
+            key: 'action',
+            label: 'Action',
+            render: (b) => (canWrite
+              ? h('button.btn.sm', {
+                type: 'button',
+                class: b.blocked ? 'primary' : '',
+                onclick: async (ev) => {
+                  const btn = ev.currentTarget;
+                  btn.disabled = true;
+                  try {
+                    const nextBlocked = !b.blocked;
+                    await ctx.api.toggleSupplierBrand({
+                      brand: b.brand,
+                      blocked: nextBlocked,
+                      supplierCode: brandState.supplier || 'ALL',
+                    });
+                    toast(b.brand + (nextBlocked ? ' disabled — Shopify tags updating in background.' : ' enabled — Shopify tags updating in background.'), 'ok');
+                    loadBrands();
+                  } catch (err) {
+                    toast(err.message || String(err), 'bad');
+                    btn.disabled = false;
+                  }
+                },
+              }, b.blocked ? 'Enable' : 'Disable')
+              : '—'),
+          },
+        ],
+        rows: res.brands || [],
+        rowKey: (b) => b.brandKey,
+        empty: 'No vendor brands match this filter.',
+      });
+
+      mount(brandsHost, card(
+        'Vendor Brands (Turn Brands On / Off)',
+        h('div', toolbar, table),
+        { flush: true },
+      ));
+    } catch (e) { mount(brandsHost, errorBox(e)); }
+  };
+
+  loadBrands();
   const showOffers = async (code, unmatched) => {
     mount(offersHost, loading());
     try {
@@ -51,6 +165,13 @@ export async function renderSuppliers(ctx) {
         h('div.row',
           h('button.btn.sm', { onclick: () => showOffers(s.code, false) }, 'Browse catalog'),
           h('button.btn.sm', { onclick: () => showOffers(s.code, true) }, 'Unmatched'),
+          h('button.btn.sm', {
+            onclick: () => {
+              brandState.supplier = s.code;
+              loadBrands();
+              brandsHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            },
+          }, 'Brands'),
           ctx.can('catalog.write') ? h('button.btn.sm', { onclick: () => openImport(ctx, s.code) }, 'Import CSV/TSV') : null,
           ctx.can('catalog.write') && s.health && s.health.status === 'connected' && ((s.methods || []).includes('api') || s.code === 'JBI') ? h('button.btn.sm.primary', {
             onclick: async (ev) => {
@@ -91,6 +212,7 @@ export async function renderSuppliers(ctx) {
             },
           }, 'Publish Special Orders') : null)));
     })),
+    brandsHost,
     offersHost);
 }
 

@@ -267,7 +267,13 @@ export async function syncStoreTagsJob(ctx: AppContext, companyId: string) {
        AND p.status <> 'hidden'
        AND s.code IN ('QBP', 'JBI', 'HLC', 'SPECIALIZED')
        AND so.qty_available > $3
-       AND so.reported_at >= now() - ($4::int * interval '1 hour')`,
+       AND so.reported_at >= now() - ($4::int * interval '1 hour')
+       AND NOT EXISTS (
+         SELECT 1 FROM supplier_blocked_brands b
+         WHERE b.company_id = l.company_id
+           AND (b.supplier_id IS NULL OR b.supplier_id = so.supplier_id)
+           AND b.brand_key = lower(trim(COALESCE(NULLIF(so.brand, ''), p.brand)))
+       )`,
     [companyId, shop, settings.availability.supplierSafetyQty, settings.availability.maxOfferAgeHours],
   );
   const specialOrderPids = new Set(specialOrderRes.rows.map((r) => r.pid));

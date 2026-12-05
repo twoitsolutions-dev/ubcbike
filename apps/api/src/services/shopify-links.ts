@@ -169,6 +169,12 @@ export async function publishQbpMatchesJob(
          SELECT 1 FROM shopify_variant_links l
          WHERE l.company_id = v.company_id AND l.variant_id = v.id AND l.shop_domain = $2
        )
+       AND NOT EXISTS (
+         SELECT 1 FROM supplier_blocked_brands b
+         WHERE b.company_id = v.company_id
+           AND (b.supplier_id IS NULL OR b.supplier_id = so.supplier_id)
+           AND b.brand_key = lower(trim(COALESCE(NULLIF(so.brand, ''), p.brand)))
+       )
      ORDER BY v.id, (so.images IS NOT NULL AND jsonb_array_length(to_jsonb(so.images)) > 0) DESC, so.reported_at DESC
      LIMIT $3`,
     [companyId, shop, limit],
@@ -345,6 +351,12 @@ export async function publishQbpSpecialOrdersJob(
            AND s_avail.code IN ('QBP', 'JBI', 'HLC', 'SPECIALIZED')
            AND so_avail.qty_available > $3
            AND so_avail.reported_at >= now() - ($4::int * interval '1 hour')
+           AND NOT EXISTS (
+             SELECT 1 FROM supplier_blocked_brands b
+             WHERE b.company_id = v.company_id
+               AND (b.supplier_id IS NULL OR b.supplier_id = so_avail.supplier_id)
+               AND b.brand_key = lower(trim(COALESCE(NULLIF(so_avail.brand, ''), p.brand)))
+           )
        )
        AND COALESCE((SELECT sum(il.on_hand)::int FROM inventory_levels il WHERE il.variant_id = v.id), 0) <= 0
        AND NOT EXISTS (

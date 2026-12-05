@@ -1008,3 +1008,180 @@ export async function syncSupplierApiJob(
 
   return importSupplierRecords(ctx, companyId, code, allRecords, stream, { jobId });
 }
+
+export async function listVendorBrands(
+  ctx: AppContext,
+  companyId: string,
+  opts: { supplierCode?: string; q?: string; blockedOnly?: boolean; limit?: number; offset?: number } = {},
+) {
+  const supCode = (opts.supplierCode || '').trim().toUpperCase();
+  const q = (opts.q || '').trim().toLowerCase();
+  const limit = Math.min(200, Math.max(1, opts.limit ?? 100));
+  const offset = Math.max(0, opts.offset ?? 0);
+
+  const rows = await ctx.pool.query<{
+    brand_key: string;
+    brand: string;
+    suppliers: string[];
+    offer_count: number;
+    in_stock_count: number;
+    blocked: boolean;
+    blocked_scopes: string[];
+  }>(
+    `WITH raw AS (
+       SELECT
+         lower(trim(COALESCE(NULLIF(so.brand, ''), p.brand, ''))) AS brand_key,
+         COALESCE(NULLIF(trim(so.brand), ''), NULLIF(trim(p.brand), ''), '') AS brand_name,
+         s.code AS supplier_code,
+         so.supplier_id,
+         so.qty_available
+       FROM supplier_offers so
+       JOIN suppliers s ON s.id = so.supplier_id
+       LEFT JOIN variants v ON v.id = so.variant_id
+       LEFT JOIN products p ON p.id = v.product_id
+       WHERE so.company_id = $1
+         AND ($2 = '' OR s.code = $2)
+     ),
+     agg AS (
+       SELECT
+         r.brand_key,
+         max(r.brand_name) AS brand,
+         array_agg(DISTINCT r.supplier_code ORDER BY r.supplier_code) AS suppliers,
+         count(*)::int AS offer_count,
+         count(*) FILTER (WHERE r.qty_available > 0)::int AS in_stock_count,
+         bool_or(EXISTS (
+           SELECT 1 FROM supplier_blocked_brands b
+           WHERE b.company_id = $1
+             AND b.brand_key = r.brand_key
+             AND (b.supplier_id IS NULL OR b.supplier_id = r.supplier_id)
+         )) AS blocked
+       FROM raw r
+       WHERE r.brand_key <> ''
+         AND ($3 = '' OR r.brand_key LIKE '%' || $3 || '%')
+       GROUP BY r.brand_key
+     )
+     SELECT
+       a.brand_key,
+       a.brand,
+       a.suppliers,
+       a.offer_count,
+       a.in_stock_count,
+       a.blocked,
+       COALESCE((
+         SELECT array_agg(DISTINCT COALESCE(bs.code, 'ALL') ORDER BY COALESCE(bs.code, 'ALL'))
+         FROM supplier_blocked_brands b
+         LEFT JOIN suppliers bs ON bs.id = b.supplier_id
+         WHERE b.company_id = $1 AND b.brand_key = a.brand_key
+       ), ARRAY[]::text[]) AS blocked_scopes
+     FROM agg a
+     WHERE ($4::boolean = false OR a.blocked = true)
+     ORDER BY a.blocked DESC, a.offer_count DESC, a.brand ASC
+     LIMIT $5 OFFSET $6`,
+    [companyId, supCode, q, Boolean(opts.blockedOnly), limit, offset],
+  );
+
+  const countRes = await ctx.pool.query<{ total: number; blocked_total: number }>(
+    `WITH agg AS (
+       SELECT DISTINCT lower(trim(COALESCE(NULLIF(so.brand, ''), p.brand, ''))) AS brand_key,
+              bool_or(EXISTS (
+                SELECT 1 FROM supplier_blocked_brands b
+                WHERE b.company_id = $1
+                  AND b.brand_key = lower(trim(COALESCE(NULLIF(so.brand, ''), p.brand, '')))
+                  AND (b.supplier_id IS NULL OR b.supplier_id = so.supplier_id)
+              )) AS blocked
+       FROM supplier_offers so
+       JOIN suppliers s ON s.id = so.supplier_id
+       LEFT JOIN variants v ON v.id = so.variant_id
+       LEFT JOIN products p ON p.id = v.product_id
+       WHERE so.company_id = $1
+         AND ($2 = '' OR s.code = $2)
+         AND lower(trim(COALESCE(NULLIF(so.brand, ''), p.brand, ''))) <> ''
+         AND ($3 = '' OR lower(trim(COALESCE(NULLIF(so.brand, ''), p.brand, ''))) LIKE '%' || $3 || '%')
+       GROUP BY 1
+     )
+     SELECT count(*) FILTER (WHERE $4::boolean = false OR blocked = true)::int AS total,
+            count(*) FILTER (WHERE blocked = true)::int AS blocked_total
+     FROM agg`,
+    [companyId, supCode, q, Boolean(opts.blockedOnly)],
+  );
+
+  return {
+    brands: rows.rows.map((r) => ({
+      brandKey: r.brand_key,
+      brand: r.brand,
+      suppliers: r.suppliers,
+      offerCount: r.offer_count,
+      inStockCount: r.in_stock_count,
+      blocked: r.blocked,
+      blockedScopes: r.blocked_scopes,
+    })),
+    total: countRes.rows[0]?.total ?? 0,
+    blockedTotal: countRes.rows[0]?.blocked_total ?? 0,
+  };
+}
+
+export async function toggleVendorBrand(
+  ctx: AppContext,
+  companyId: string,
+  userId: string,
+  input: { brand: string; blocked: boolean; supplierCode?: string | null },
+) {
+  const brandName = input.brand.trim();
+  const brandKey = brandName.toLowerCase();
+  if (!brandKey) {
+    throw Object.assign(new Error('Brand name is required'), { statusCode: 400, code: 'BAD_REQUEST' });
+  }
+  const supCode = (input.supplierCode || '').trim().toUpperCase();
+  let supplierId: string | null = null;
+  if (supCode && supCode !== 'ALL') {
+    const sup = await ctx.pool.query<{ id: string }>(
+      `SELECT id FROM suppliers WHERE company_id = $1 AND code = $2`,
+      [companyId, supCode],
+    );
+    if (!sup.rows[0]) {
+      throw Object.assign(new Error(`Unknown supplier ${supCode}`), { statusCode: 404, code: 'NOT_FOUND' });
+    }
+    supplierId = sup.rows[0].id;
+  }
+
+  if (input.blocked) {
+    await ctx.pool.query(
+      `INSERT INTO supplier_blocked_brands (company_id, supplier_id, brand_key, brand_name, created_by)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (company_id, COALESCE(supplier_id, '00000000-0000-0000-0000-000000000000'::uuid), brand_key)
+       DO NOTHING`,
+      [companyId, supplierId, brandKey, brandName, userId],
+    );
+  } else {
+    if (supplierId) {
+      await ctx.pool.query(
+        `DELETE FROM supplier_blocked_brands
+         WHERE company_id = $1 AND brand_key = $2 AND supplier_id = $3`,
+        [companyId, brandKey, supplierId],
+      );
+    } else {
+      await ctx.pool.query(
+        `DELETE FROM supplier_blocked_brands
+         WHERE company_id = $1 AND brand_key = $2`,
+        [companyId, brandKey],
+      );
+    }
+  }
+
+  await audit(ctx.pool, {
+    companyId,
+    userId,
+    action: input.blocked ? 'supplier.brand_disabled' : 'supplier.brand_enabled',
+    detail: { brand: brandName, supplierCode: supCode || 'ALL', blocked: input.blocked },
+  });
+
+  if (ctx.config.mode === 'live' && ctx.config.env.SHOPIFY_SYNC_MODE === 'update_only' && ctx.config.env.SHOPIFY_WRITES_ENABLED) {
+    await enqueue(ctx.pool, {
+      companyId,
+      type: 'shopify.sync_tags',
+      payload: { trigger: 'brand_toggle', brand: brandName },
+    });
+  }
+
+  return { ok: true, brand: brandName, brandKey, supplierCode: supCode || 'ALL', blocked: input.blocked };
+}

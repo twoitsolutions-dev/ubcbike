@@ -18,8 +18,10 @@ import {
   importChunkSchema,
   importSchema,
   importSupplierChunk,
+  listVendorBrands,
   promoteOffersSchema,
   resolveReview,
+  toggleVendorBrand,
 } from '../services/suppliers.js';
 
 const uuidParam = z.object({ id: z.string().uuid() });
@@ -241,6 +243,32 @@ export function registerCommerceRoutes(app: FastifyInstance, ctx: AppContext) {
        FROM suppliers s LEFT JOIN supplier_offers so ON so.supplier_id = s.id WHERE s.company_id = $1 GROUP BY s.id ORDER BY s.code`, [c]);
     const health = await Promise.all(r.rows.map((row: { code: string }) => ctx.connectors.suppliers.get(row.code)?.health()));
     return { suppliers: r.rows.map((row: object, i: number) => ({ ...row, health: health[i] ?? null })) };
+  });
+
+  app.get('/api/suppliers/brands', { preHandler: requireAuth(ctx, 'catalog.read') }, async (req) => {
+    const q = z.object({
+      supplier: z.string().max(50).optional(),
+      q: z.string().max(100).optional(),
+      blockedOnly: z.enum(['true', 'false']).optional(),
+      limit: z.coerce.number().int().min(1).max(200).default(100),
+      offset: z.coerce.number().int().min(0).default(0),
+    }).parse(req.query);
+    return listVendorBrands(ctx, req.session!.companyId, {
+      supplierCode: q.supplier,
+      q: q.q,
+      blockedOnly: q.blockedOnly === 'true',
+      limit: q.limit,
+      offset: q.offset,
+    });
+  });
+
+  app.post('/api/suppliers/brands/toggle', { preHandler: requireAuth(ctx, 'catalog.write') }, async (req) => {
+    const body = z.object({
+      brand: z.string().min(1).max(160),
+      blocked: z.boolean(),
+      supplierCode: z.string().max(50).nullable().optional(),
+    }).parse(req.body);
+    return toggleVendorBrand(ctx, req.session!.companyId, req.session!.userId, body);
   });
 
   app.get('/api/suppliers/:code/offers', { preHandler: requireAuth(ctx, 'catalog.read') }, async (req) => {

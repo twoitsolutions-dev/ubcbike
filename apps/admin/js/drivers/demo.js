@@ -850,6 +850,43 @@ export function createDemoDriver() {
         }),
       };
     },
+    async supplierBrands(q) {
+      can('catalog.read');
+      const query = q || {};
+      const map = {};
+      ds.items.forEach((it) => {
+        const b = String(it.brand || '').trim();
+        if (!b) return;
+        const bk = b.toLowerCase();
+        it.offers.forEach((o) => {
+          if (query.supplier && o.supplierCode !== query.supplier) return;
+          if (!map[bk]) map[bk] = { brandKey: bk, brand: b, suppliers: [], offerCount: 0, inStockCount: 0, blocked: false, blockedScopes: [] };
+          if (map[bk].suppliers.indexOf(o.supplierCode) === -1) map[bk].suppliers.push(o.supplierCode);
+          map[bk].offerCount += 1;
+          if (o.qtyAvailable > 0) map[bk].inStockCount += 1;
+        });
+      });
+      if (!state.blockedBrands) state.blockedBrands = {};
+      const search = String(query.q || '').trim().toLowerCase();
+      let list = Object.keys(map).map((k) => {
+        const row = map[k];
+        row.blocked = Boolean(state.blockedBrands[k]);
+        row.blockedScopes = row.blocked ? ['ALL'] : [];
+        return row;
+      });
+      if (search) list = list.filter((r) => r.brandKey.indexOf(search) !== -1);
+      const blockedTotal = list.filter((r) => r.blocked).length;
+      if (query.blockedOnly === 'true' || query.blockedOnly === true) list = list.filter((r) => r.blocked);
+      return { brands: list, total: list.length, blockedTotal };
+    },
+    async toggleSupplierBrand(body) {
+      can('catalog.write');
+      if (!state.blockedBrands) state.blockedBrands = {};
+      const bk = String((body && body.brand) || '').trim().toLowerCase();
+      if (body && body.blocked) state.blockedBrands[bk] = true;
+      else delete state.blockedBrands[bk];
+      return { ok: true, brand: body && body.brand, brandKey: bk, supplierCode: (body && body.supplierCode) || 'ALL', blocked: Boolean(body && body.blocked) };
+    },
     async supplierOffers(code, q) {
       can('catalog.read');
       const query = q || {};
